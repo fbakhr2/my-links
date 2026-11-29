@@ -227,7 +227,3 @@ dialog::backdrop { background: rgba(10, 14, 28, 0.5); }
 #syncdot[data-s=synced] { background: var(--ok); }
 #syncdot[data-s=syncing] { background: var(--accent); }
 #syncdot[data-s=error], #syncdot[data-s=offline] { background: var(--danger); }
-/* "by" hangs to the left so "Faizan" starts right below "Friend" */
-.brand .tagline .by { position: relative; }
-.brand .tagline .by-word { position: absolute; right: 100%; padding-right: 3px; white-space: pre; }
-.brand .tagline { margin-left: 14px; }
