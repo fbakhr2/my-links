@@ -19,7 +19,7 @@
 <body>
   <header class="topbar">
     <div class="wrap topbar-inner">
-      <a class="brand" href="#/today">FRM <span class="tagline">friend relationship manager <span class="by">by Faizan</span></span></a>
+      <a class="brand" href="#/today">FRM <span class="tagline"><span>friend relationship manager</span><span class="by">by Faizan</span></span><span id="syncdot" data-s="signed-out" aria-hidden="true"></span></a>
       <nav class="nav" aria-label="Main">
         <a href="#/today" data-nav="today"><span class="ni">☀︎</span><span>Today</span></a>
         <a href="#/people" data-nav="people"><span class="ni">☺</span><span>People</span></a>
@@ -37,6 +37,8 @@
   <dialog id="modal"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
   <script src="app.js"></script>
+  <script src="sync.js"></script>
 </body>
 </html>

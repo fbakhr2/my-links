@@ -1,6 +1,6 @@
 'use strict';
-/* FRM: a friend relationship manager. All data stays in this browser (localStorage).
-   Back it up from the Data tab (JSON export), and restore it on any device. */
+/* FRM: a friend relationship manager. Data is saved in this browser (localStorage)
+   and, once you sign in on the Data tab, synced across devices by sync.js. */
 
 const KEY = 'kith.v1';
 const TYPES = ['Coffee', 'Meal', 'Call', 'Video call', 'Event', 'Hangout', 'Meeting', 'Message', 'Other'];
@@ -20,9 +20,13 @@ function load() {
 }
 let db = load();
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
-  catch (e) { toast('Could not save on this device. Export a backup from the Data tab.'); return false; }
+  let ok = true;
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { ok = false; toast('Could not save on this device. Export a backup from the Data tab.'); }
+  if (typeof onLocalSave === 'function') onLocalSave();
+  return ok;
 }
+const signedIn = () => typeof isSignedIn === 'function' && isSignedIn();
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* optional */ }
 
 /* ---------- dates ---------- */
@@ -376,12 +380,12 @@ function viewToday() {
   const bdays = db.contacts.map(c => ({ c, d: nextBirthday(c) })).filter(x => x.d && diffDays(t, x.d) <= 30).sort((a, b) => a.d.localeCompare(b.d));
   const sugg = introSuggestions().slice(0, 4);
   const upcoming = db.events.filter(e => e.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
-  const needBackup = !db.lastExport || diffDays(db.lastExport.slice(0, 10), t) > 14;
+  const needBackup = !signedIn() && (!db.lastExport || diffDays(db.lastExport.slice(0, 10), t) > 14);
   const hour = new Date().getHours();
   return `
     <div class="page-head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}</h1>
       <p class="sub">${db.contacts.length} people · ${openFollowups().length} open follow-ups</p></div></div>
-    ${needBackup ? `<div class="banner"><span>Your notes live only in this browser. Back them up so you never lose them.</span><button class="btn small" data-act="export">Download backup</button></div>` : ''}
+    ${needBackup ? `<div class="banner"><span>Your notes are only on this device. Sign in to sync and back them up automatically.</span><a class="btn small" href="#/settings">Turn on sync</a></div>` : ''}
     <section class="section"><h2>Follow-ups <span class="count">due this week</span></h2>
       <div class="card list">${fus.length ? fus.map(f => followupItem(f)).join('') : `<div class="empty">Nothing due. Nice.</div>`}
       ${later ? `<a class="item meta" href="#/people">＋ ${later} more later</a>` : ''}</div></section>
@@ -548,10 +552,12 @@ function viewIntros() {
 }
 
 function viewSettings() {
-  return `<div class="page-head"><div><h1>Your data</h1><p class="sub">Everything is stored only in this browser on this device.</p></div></div>
+  const on = signedIn();
+  return `<div class="page-head"><div><h1>Your data</h1><p class="sub">${on ? 'Saved on this device and synced to your account.' : 'Saved on this device. Sign in to sync it.'}</p></div></div>
+    ${typeof syncCardHTML === 'function' ? syncCardHTML() : ''}
     <div class="card" style="padding:16px">
-      <h3>Back up and move devices</h3>
-      <p class="sub" style="margin:6px 0 12px">Download a backup file now and then. To use FRM on your phone and laptop, download a backup on one and restore it on the other.${db.lastExport ? ` Last backup: ${rel(db.lastExport.slice(0, 10))}.` : ' You have not backed up yet.'}</p>
+      <h3>Backup file</h3>
+      <p class="sub" style="margin:6px 0 12px">A copy of everything you can keep yourself. ${on ? 'Restoring one replaces your data on every device.' : ''}${db.lastExport ? ` Last backup: ${rel(db.lastExport.slice(0, 10))}.` : ' You have not backed up yet.'}</p>
       <div class="btn-row"><button class="btn primary" data-act="export">Download backup (.json)</button>
         <label class="btn" style="margin:0;color:var(--text)">Restore from backup<input type="file" accept="application/json,.json" id="importfile" hidden></label>
         <button class="btn" data-act="csv">Export people (.csv)</button></div>
@@ -563,7 +569,7 @@ function viewSettings() {
     <div class="card" style="padding:16px;margin-top:16px">
       <h3>Start over</h3>
       <p class="sub" style="margin:6px 0 12px">${db.contacts.length} people, ${db.interactions.length} conversations, ${db.followups.length} follow-ups, ${db.events.length} events, ${db.intros.length} intros.</p>
-      <button class="btn danger" data-act="wipe">Delete all data on this device</button>
+      <button class="btn danger" data-act="wipe">${on ? 'Delete all my data (every device)' : 'Delete all data on this device'}</button>
     </div>`;
 }
 
@@ -660,7 +666,7 @@ document.addEventListener('click', e => {
     case 'csv': exportCSV(); break;
     case 'sample': loadSample(); break;
     case 'wipe':
-      if (prompt('This deletes everything on this device. Type DELETE to confirm.') === 'DELETE') { db = blank(); save(); location.hash = '#/today'; render(); toast('All data deleted.'); }
+      if (prompt(`This deletes everything${signedIn() ? ' in your account, on every device' : ' on this device'}. Type DELETE to confirm.`) === 'DELETE') { db = blank(); save(); location.hash = '#/today'; render(); toast('All data deleted.'); }
       break;
   }
 });

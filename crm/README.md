@@ -8,13 +8,19 @@ A simple app for keeping up with the people in your life. Open `/crm/` on the si
 - **People:** search across names, companies, tags and every note you've written.
 - **Events:** events you host or attend, who's there, and who there should meet.
 - **Intros:** suggested matches (one person's "can help with" matches another's "looking for"), intros you've made, and a ready-to-send intro message.
-- **Data:** back up and restore (JSON), export people (CSV).
+- **Data:** sign in to sync, back up and restore (JSON), export people (CSV).
 
-## Privacy and storage
-All data stays in the browser on the device you use it on (localStorage). Nothing is sent to a server. That means:
-- Back up regularly from the **Data** tab (the app reminds you).
-- To move between phone and laptop, download a backup on one and restore it on the other.
+## Sync and privacy
+Sign in on the **Data** tab with your email (no password; you get a code) and your data syncs across every device you sign in on. Without signing in, data stays only in this browser.
 
-On a phone, use **Add to Home Screen** so it opens like an app and works offline.
+- Data is stored in Supabase in one table, `frm_records`. **Row Level Security** lets each signed-in user read and write only their own rows; signed-out visitors get no access at all.
+- The key in `sync.js` is Supabase's *publishable* key. It is designed to be public and grants nothing without a signed-in user. Never put the `service_role` / secret key in this repo.
+- Works offline: changes are saved on the device and upload when you're back online.
 
-Plain HTML/CSS/JS, no build step: `index.html`, `app.css`, `app.js`, `sw.js` (offline cache).
+### One-time Supabase setup
+1. **SQL Editor → New query**: paste `supabase-setup.sql` and click **Run**.
+2. **Authentication → URL Configuration**: set **Site URL** to `https://faizanbakhrani.onrender.com/crm/` and add the same URL under **Redirect URLs**.
+3. **Authentication → Emails**: in both the **Confirm signup** and **Magic Link** templates, add `<p>Your code: {{ .Token }}</p>` so the email includes a code (needed when FRM is installed on a phone's home screen).
+
+## Files
+Plain HTML/CSS/JS, no build step: `index.html`, `app.css`, `app.js` (the app), `sync.js` (sign-in and sync), `sw.js` (offline cache), `supabase-setup.sql` (database setup).

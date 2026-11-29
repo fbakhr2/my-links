@@ -220,5 +220,10 @@ dialog::backdrop { background: rgba(10, 14, 28, 0.5); }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-.brand .tagline { font-family: var(--sans); font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 6px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+.brand .tagline { display: inline-flex; flex-direction: column; font-family: var(--sans); font-weight: 400; font-size: 13px; line-height: 1.2; color: var(--muted); }
 .brand .tagline .by { font-size: 12px; opacity: .8; }
+#syncdot { width: 8px; height: 8px; border-radius: 50%; background: transparent; align-self: flex-start; margin-top: 4px; }
+#syncdot[data-s=synced] { background: var(--ok); }
+#syncdot[data-s=syncing] { background: var(--accent); }
+#syncdot[data-s=error], #syncdot[data-s=offline] { background: var(--danger); }
