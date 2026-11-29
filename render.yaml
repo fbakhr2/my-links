@@ -2,7 +2,7 @@
 # In Render: New + -> Blueprint -> pick this repo.
 services:
   - type: web
-    name: my-links          # becomes https://my-links.onrender.com (change to your name)
+    name: faizanbakhrani    # https://faizanbakhrani.onrender.com
     runtime: static
     buildCommand: ""        # plain HTML, nothing to build
     staticPublishPath: .
