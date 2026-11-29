@@ -279,3 +279,11 @@ body:has(#implist) .fab, body:has(.sort-card) .fab { display: none; }
   .keyhint, .choice kbd { display: none; }
   .choice { padding-right: 12px; }
 }
+
+/* ===== Assistant keys ===== */
+.copyrow { display: flex; gap: 8px; margin-top: 4px; align-items: center; }
+.copyrow input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px !important; font-weight: 400; color: var(--text); }
+label.radio { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; color: var(--text); font-size: 15px; cursor: pointer; }
+label.radio input { width: auto !important; flex-shrink: 0; margin: 5px 0 0; accent-color: var(--navy); }
+label.radio + label.radio { margin-top: 10px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; background: var(--bg-alt); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }

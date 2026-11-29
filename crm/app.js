@@ -586,6 +586,7 @@ function viewSettings() {
   const on = signedIn();
   return `<div class="page-head"><div><h1>Your data</h1><p class="sub">${on ? 'Saved on this device and synced to your account.' : 'Saved on this device. Sign in to sync it.'}</p></div></div>
     ${typeof syncCardHTML === 'function' ? syncCardHTML() : ''}
+    ${typeof assistantCardHTML === 'function' ? assistantCardHTML() : ''}
     <div class="card" style="padding:16px;margin-bottom:16px">
       <h3>Import contacts</h3>
       <p class="sub" style="margin:6px 0 12px">Bring in people from your phone, Google, Outlook or a spreadsheet, then sort them a few at a time.</p>

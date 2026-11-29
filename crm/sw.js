@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache when there is no network.
-const CACHE = 'frm-v3';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sync.js', 'import.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'frm-v4';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sync.js', 'import.js', 'assistant.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {

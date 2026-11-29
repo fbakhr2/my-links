@@ -24,5 +24,8 @@ Sign in on the **Data** tab with your email (no password; you get a code) and yo
 2. **Authentication → URL Configuration**: set **Site URL** to `https://faizanbakhrani.onrender.com/crm/` and add the same URL under **Redirect URLs**.
 3. **Authentication → Emails**: in both the **Confirm signup** and **Magic Link** templates, add `<p>Your code: {{ .Token }}</p>` so the email includes a code (needed when FRM is installed on a phone's home screen).
 
+## AI assistant access
+Claude, ChatGPT or any other bot can read FRM (and, if you allow it, update it) using a key you create on the **Data** tab. Setup and the list of what an assistant can do: [ASSISTANT.md](ASSISTANT.md).
+
 ## Files
-Plain HTML/CSS/JS, no build step: `index.html`, `app.css`, `app.js` (the app), `sync.js` (sign-in and sync), `sw.js` (offline cache), `supabase-setup.sql` (database setup).
+Plain HTML/CSS/JS, no build step: `index.html`, `app.css`, `app.js` (the app), `sync.js` (sign-in and sync), `import.js` (contact import and sorting), `assistant.js` (assistant keys), `sw.js` (offline cache), `supabase-setup.sql` and `supabase-assistant-setup.sql` (database setup). The assistant server is in `/supabase/functions/frm-agent/`.
