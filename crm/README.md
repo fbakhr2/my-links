@@ -4,6 +4,8 @@ A simple app for keeping up with the people in your life. Open `/crm/` on the si
 
 **Main flow:** after you meet or catch up with someone, tap **Log a conversation**. Type their name (new people are created automatically), jot down what you talked about, and add follow-ups with due dates. Optionally note what they **can help with** and what they're **looking for**.
 
+- **Import:** bring in contacts from an iPhone, Mac, Google or Outlook export (.vcf or .csv), or Android's contact picker. Notes, birthdays, company and job title come along; duplicates are combined and people already in FRM are updated, not duplicated.
+- **Sort:** after importing, go through people a round at a time (10, 25 or 50). For each, pick the relationship (new friendship, new contact, want to develop, maintain, let it slow down, or don't keep track) and how often to catch up (daily, weekly, monthly, every 3 months, yearly, big life moments only, or no reminders). Progress saves after every person.
 - **Today:** follow-ups due, people you're overdue to check in with (set "Stay in touch" on a person), birthdays, upcoming events, and intro suggestions.
 - **People:** search across names, companies, tags and every note you've written.
 - **Events:** events you host or attend, who's there, and who there should meet.
