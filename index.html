@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- EDIT: your name -->
+  <title>Your Name · Links</title>
+  <meta name="description" content="Links, bookings and contact for Your Name.">
+  <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/js/all.min.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <main class="wrap">
+
+    <!-- ===== HEADER ===== -->
+    <header class="hero">
+      <!-- EDIT: your initials. To use a photo instead, replace this div with:
+           <img class="avatar" src="images/me.jpg" alt="Your Name"> -->
+      <div class="avatar" aria-hidden="true">YN</div>
+      <h1 class="name">Your Name</h1>
+      <p class="role">Your Title, Your Company<span class="tenure">2022 – Present</span></p>
+    </header>
+
+    <!-- ===== BIO ===== -->
+    <section class="bio">
+      <p class="intro">One or two sentences about what you do, who you help, and what you're building right now.</p>
+
+      <!-- EDIT: quick facts. Icons: https://fontawesome.com/search?ic=free -->
+      <ul class="facts">
+        <li><i class="fa-solid fa-graduation-cap"></i>Your School / Degree</li>
+        <li><i class="fa-solid fa-briefcase"></i>Your Specialty</li>
+        <li><i class="fa-solid fa-location-dot"></i>Your City</li>
+        <li><i class="fa-solid fa-heart"></i>A hobby you love</li>
+      </ul>
+
+      <p class="cta">Pick a link below, or <a href="mailto:you@example.com">send me an email</a>.</p>
+    </section>
+
+    <!-- ===== SOCIAL ICONS ===== -->
+    <nav class="socials" aria-label="Social profiles">
+      <a href="https://www.linkedin.com/in/your-handle" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="fa-brands fa-linkedin"></i></a>
+      <a href="https://www.instagram.com/your-handle" target="_blank" rel="noopener" aria-label="Instagram"><i class="fa-brands fa-instagram"></i></a>
+      <a href="https://x.com/your-handle" target="_blank" rel="noopener" aria-label="X"><i class="fa-brands fa-x-twitter"></i></a>
+      <a href="mailto:you@example.com" aria-label="Email"><i class="fa-solid fa-envelope"></i></a>
+    </nav>
+
+    <!-- ===== BOOKING LINKS ===== -->
+    <h2 class="section-title">Book a Meeting</h2>
+    <div class="links">
+      <!-- EDIT: paste your Google Calendar / Calendly booking URL -->
+      <a class="item" href="https://calendly.com/your-handle/30min" target="_blank" rel="noopener">
+        <span class="thumb"><i class="fa-solid fa-calendar-check"></i></span>
+        <span class="label">30-minute intro call</span>
+      </a>
+    </div>
+
+    <!-- ===== OTHER LINKS ===== -->
+    <h2 class="section-title">Links</h2>
+    <div class="links">
+      <!-- Icon thumbnail -->
+      <a class="item" href="https://example.com" target="_blank" rel="noopener">
+        <span class="thumb"><i class="fa-solid fa-globe"></i></span>
+        <span class="label">My Website</span>
+      </a>
+      <!-- Logo thumbnail: put the image in /images and use <img class="thumb" src="images/logo.png" alt=""> -->
+      <a class="item" href="https://example.com/blog" target="_blank" rel="noopener">
+        <span class="thumb"><i class="fa-solid fa-pen-nib"></i></span>
+        <span class="label">My Newsletter</span>
+      </a>
+      <a class="item" href="https://example.com/project" target="_blank" rel="noopener">
+        <span class="thumb"><i class="fa-solid fa-rocket"></i></span>
+        <span class="label">My Project</span>
+      </a>
+    </div>
+
+    <footer class="foot">© <span id="yr"></span> Your Name</footer>
+  </main>
+
+  <script>document.getElementById("yr").textContent = new Date().getFullYear();</script>
+</body>
+</html>

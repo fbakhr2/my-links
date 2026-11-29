@@ -1,0 +1,12 @@
+# Render Blueprint: deploys this folder as a free static site.
+# In Render: New + -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: my-links          # becomes https://my-links.onrender.com (change to your name)
+    runtime: static
+    buildCommand: ""        # plain HTML, nothing to build
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
