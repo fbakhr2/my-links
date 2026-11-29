@@ -221,3 +221,4 @@ dialog::backdrop { background: rgba(10, 14, 28, 0.5); }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 .brand .tagline { font-family: var(--sans); font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 6px; }
+.brand .tagline .by { font-size: 12px; opacity: .8; }
