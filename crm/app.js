@@ -1,5 +1,5 @@
 'use strict';
-/* Kith: a simple personal CRM. All data stays in this browser (localStorage).
+/* FRM: a friend relationship manager. All data stays in this browser (localStorage).
    Back it up from the Data tab (JSON export), and restore it on any device. */
 
 const KEY = 'kith.v1';
@@ -365,7 +365,7 @@ function viewToday() {
   if (!db.contacts.length) {
     return `<div class="card hero-empty">
       <h2>Remember everyone you meet</h2>
-      <p>After you meet or catch up with someone, tap <b>Log a conversation</b>. Jot down what you talked about, what they can help with, what they're looking for, and anything to follow up on. Kith reminds you when to follow up and suggests who to introduce.</p>
+      <p>After you meet or catch up with someone, tap <b>Log a conversation</b>. Jot down what you talked about, what they can help with, what they're looking for, and anything to follow up on. FRM reminds you when to follow up and suggests who to introduce.</p>
       <div class="btn-row" style="justify-content:center"><button class="btn primary" data-act="log">Log your first conversation</button><button class="btn" data-act="sample">Try it with sample people</button></div>
     </div>`;
   }
@@ -551,7 +551,7 @@ function viewSettings() {
   return `<div class="page-head"><div><h1>Your data</h1><p class="sub">Everything is stored only in this browser on this device.</p></div></div>
     <div class="card" style="padding:16px">
       <h3>Back up and move devices</h3>
-      <p class="sub" style="margin:6px 0 12px">Download a backup file now and then. To use Kith on your phone and laptop, download a backup on one and restore it on the other.${db.lastExport ? ` Last backup: ${rel(db.lastExport.slice(0, 10))}.` : ' You have not backed up yet.'}</p>
+      <p class="sub" style="margin:6px 0 12px">Download a backup file now and then. To use FRM on your phone and laptop, download a backup on one and restore it on the other.${db.lastExport ? ` Last backup: ${rel(db.lastExport.slice(0, 10))}.` : ' You have not backed up yet.'}</p>
       <div class="btn-row"><button class="btn primary" data-act="export">Download backup (.json)</button>
         <label class="btn" style="margin:0;color:var(--text)">Restore from backup<input type="file" accept="application/json,.json" id="importfile" hidden></label>
         <button class="btn" data-act="csv">Export people (.csv)</button></div>
@@ -576,14 +576,14 @@ function download(name, text, type) {
 }
 function exportJSON() {
   db.lastExport = new Date().toISOString(); save();
-  download(`kith-backup-${todayISO()}.json`, JSON.stringify(db, null, 2), 'application/json');
+  download(`frm-backup-${todayISO()}.json`, JSON.stringify(db, null, 2), 'application/json');
   render();
 }
 function exportCSV() {
   const cols = ['name', 'role', 'company', 'email', 'phone', 'location', 'link', 'howMet', 'metOn', 'birthday', 'tags', 'offers', 'needs', 'about', 'lastTalked'];
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = db.contacts.map(c => cols.map(k => cell(k === 'lastTalked' ? lastContact(c) : Array.isArray(c[k]) ? c[k].join(', ') : c[k])).join(','));
-  download(`kith-people-${todayISO()}.csv`, [cols.join(','), ...rows].join('\n'), 'text/csv');
+  download(`frm-people-${todayISO()}.csv`, [cols.join(','), ...rows].join('\n'), 'text/csv');
 }
 function importJSON(file) {
   const r = new FileReader();
@@ -593,7 +593,7 @@ function importJSON(file) {
       if (!data || !Array.isArray(data.contacts)) throw new Error('bad');
       if (!confirm(`Replace what's on this device with the backup (${data.contacts.length} people)?`)) return;
       db = Object.assign(blank(), data); save(); toast('Backup restored.'); location.hash = '#/today'; render();
-    } catch (e) { toast('That file is not a Kith backup.'); }
+    } catch (e) { toast('That file is not an FRM backup.'); }
   };
   r.readAsText(file);
 }

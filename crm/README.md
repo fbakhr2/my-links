@@ -1,6 +1,6 @@
-# Kith: personal CRM
+# FRM: friend relationship manager
 
-A simple CRM for your own network. Open `/crm/` on the site (it's not linked from the home page and asks search engines not to index it).
+A simple app for keeping up with the people in your life. Open `/crm/` on the site (it's not linked from the home page and asks search engines not to index it).
 
 **Main flow:** after you meet or catch up with someone, tap **Log a conversation**. Type their name (new people are created automatically), jot down what you talked about, and add follow-ups with due dates. Optionally note what they **can help with** and what they're **looking for**.
 

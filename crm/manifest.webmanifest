@@ -1,6 +1,6 @@
 {
-  "name": "Kith: personal CRM",
-  "short_name": "Kith",
+  "name": "FRM: friend relationship manager",
+  "short_name": "FRM",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
