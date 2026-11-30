@@ -143,6 +143,8 @@ function softRender() {
   if (document.querySelector('#modal[open]')) { pendingRender = true; return; }
   const a = document.activeElement;
   if (a && a.id === 'q') { drawPeopleList(); return; }
+  // Don't redraw under someone typing (e.g. notes while sorting); catch up on the next sync.
+  if (a && a.closest && a.closest('#view') && a.matches('input, textarea, select')) return;
   render();
 }
 document.getElementById('modal').addEventListener('close', () => { if (pendingRender) { pendingRender = false; render(); } });

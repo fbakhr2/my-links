@@ -4,6 +4,8 @@ A simple app for keeping up with the people in your life. Open `/crm/` on the si
 
 **Main flow:** after you meet or catch up with someone, tap **Log a conversation**. Type their name (new people are created automatically), jot down what you talked about, and add follow-ups with due dates. Optionally note what they **can help with** and what they're **looking for**.
 
+- **Import:** bring in contacts from an iPhone, Mac, Google or Outlook export (.vcf or .csv), or Android's contact picker. Notes, birthdays, company and job title come along; duplicates are combined and people already in FRM are updated, not duplicated.
+- **Sort:** after importing, go through people a round at a time (10, 25 or 50). For each, pick the relationship (new friendship, new contact, want to develop, maintain, let it slow down, or don't keep track) and how often to catch up (daily, weekly, monthly, every 3 months, yearly, big life moments only, or no reminders). Progress saves after every person.
 - **Today:** follow-ups due, people you're overdue to check in with (set "Stay in touch" on a person), birthdays, upcoming events, and intro suggestions.
 - **People:** search across names, companies, tags and every note you've written.
 - **Events:** events you host or attend, who's there, and who there should meet.
@@ -22,5 +24,8 @@ Sign in on the **Data** tab with your email (no password; you get a code) and yo
 2. **Authentication → URL Configuration**: set **Site URL** to `https://faizanbakhrani.onrender.com/crm/` and add the same URL under **Redirect URLs**.
 3. **Authentication → Emails**: in both the **Confirm signup** and **Magic Link** templates, add `<p>Your code: {{ .Token }}</p>` so the email includes a code (needed when FRM is installed on a phone's home screen).
 
+## AI assistant access
+Claude, ChatGPT or any other bot can read FRM (and, if you allow it, update it) using a key you create on the **Data** tab. Setup and the list of what an assistant can do: [ASSISTANT.md](ASSISTANT.md).
+
 ## Files
-Plain HTML/CSS/JS, no build step: `index.html`, `app.css`, `app.js` (the app), `sync.js` (sign-in and sync), `sw.js` (offline cache), `supabase-setup.sql` (database setup).
+Plain HTML/CSS/JS, no build step: `index.html`, `app.css`, `app.js` (the app), `sync.js` (sign-in and sync), `import.js` (contact import and sorting), `assistant.js` (assistant keys), `sw.js` (offline cache), `supabase-setup.sql` and `supabase-assistant-setup.sql` (database setup). The assistant server is in `/supabase/functions/frm-agent/`.

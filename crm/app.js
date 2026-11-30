@@ -4,7 +4,17 @@
 
 const KEY = 'kith.v1';
 const TYPES = ['Coffee', 'Meal', 'Call', 'Video call', 'Event', 'Hangout', 'Meeting', 'Message', 'Other'];
-const CADENCES = [[0, 'No reminder'], [14, 'Every 2 weeks'], [30, 'Every month'], [60, 'Every 2 months'], [90, 'Every 3 months'], [180, 'Every 6 months'], [365, 'Once a year']];
+const CADENCES = [[0, 'No reminders'], [1, 'Daily'], [7, 'Weekly'], [14, 'Every 2 weeks'], [30, 'Monthly'], [60, 'Every 2 months'], [90, 'Every 3 months'], [180, 'Every 6 months'], [365, 'Yearly'], [-1, 'Big life moments only']];
+/* What kind of relationship it is, with the catch-up rhythm suggested for each. */
+const STAGES = [
+  ['new-friend', 'New friendship', 'Someone you recently clicked with'],
+  ['new-contact', 'New contact', 'Just met; not sure where it goes'],
+  ['develop', 'Want to develop', 'Someone you want to get closer to'],
+  ['maintain', 'Maintain', 'Solid already; keep it that way'],
+  ['slow', 'Let it slow down', 'Fine to drift; check in now and then'],
+];
+const STAGE_RHYTHM = { 'new-friend': 7, 'new-contact': 30, develop: 30, maintain: 90, slow: 365 };
+const stageLabel = v => (STAGES.find(s => s[0] === v) || [])[1] || '';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -57,6 +67,7 @@ function rel(iso) {
 const splitList = s => { const out = []; String(s || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => { if (!out.some(o => norm(o) === norm(x))) out.push(x); }); return out; };
 const mergeList = (a, b) => splitList([...(a || []), ...(b || [])].join(','));
 const person = id => db.contacts.find(c => c.id === id);
+const active = () => db.contacts.filter(c => !c.archived);
 const nameOf = id => (person(id) || {}).name || 'Someone (deleted)';
 const firstName = c => (c.name || '').split(/\s+/)[0];
 const initials = name => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
@@ -65,7 +76,7 @@ const interactionsOf = id => db.interactions.filter(i => i.contactIds.includes(i
 const openFollowups = id => db.followups.filter(f => !f.done && (!id || f.contactId === id)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
 const pairKey = (a, b) => [a, b].sort().join('|');
 function lastContact(c) { const i = interactionsOf(c.id)[0]; return i ? i.date : (c.metOn || (c.createdAt || '').slice(0, 10)); }
-function reconnectOverdue(c) { if (!c.cadence) return null; const over = diffDays(addDays(lastContact(c), c.cadence), todayISO()); return over >= 0 ? over : null; }
+function reconnectOverdue(c) { if (!(c.cadence > 0)) return null; const over = diffDays(addDays(lastContact(c), c.cadence), todayISO()); return over >= 0 ? over : null; }
 function nextBirthday(c) {
   if (!c.birthday) return null;
   const md = c.birthday.slice(-5), t = todayISO(), y = +t.slice(0, 4);
@@ -81,7 +92,7 @@ function termMatch(a, b) {
 }
 /* Who can help whom: someone's "can help with" matches another's "looking for". */
 function introSuggestions(onlyIds) {
-  const pool = onlyIds ? db.contacts.filter(c => onlyIds.includes(c.id)) : db.contacts;
+  const pool = onlyIds ? active().filter(c => onlyIds.includes(c.id)) : active();
   const made = new Set(db.intros.map(i => pairKey(i.aId, i.bId)));
   const dismissed = new Set(db.dismissed || []);
   const out = [];
@@ -151,7 +162,7 @@ function personPicker(el, ids = [], { single = false, placeholder = 'Type a name
   function matches() {
     const q = norm(inp.value);
     if (!q) return [];
-    return db.contacts.filter(c => norm(c.name).includes(q) && !sel.some(s => s.id === c.id))
+    return active().filter(c => norm(c.name).includes(q) && !sel.some(s => s.id === c.id))
       .sort((a, b) => norm(a.name).indexOf(q) - norm(b.name).indexOf(q)).slice(0, 6);
   }
   function showSug() {
@@ -189,7 +200,7 @@ function personPicker(el, ids = [], { single = false, placeholder = 'Type a name
     resolve() {
       if (inp.value.trim()) addNew(inp.value.trim());
       return sel.map(s => {
-        if (s.id) return s.id;
+        if (s.id) { const p = person(s.id); if (p && p.archived) { p.archived = false; p.needsReview = false; } return s.id; }
         const c = newContact({ name: s.name });
         return c.id;
       });
@@ -273,17 +284,19 @@ function openPerson(id) {
     <label>Can help others with <span class="hint">(comma separated)</span><input name="offers" value="${esc((v.offers || []).join(', '))}" placeholder="e.g. hiring engineers, marketing, intros to investors"></label>
     <label>Looking for <span class="hint">(comma separated)</span><input name="needs" value="${esc((v.needs || []).join(', '))}" placeholder="e.g. a new job, a designer, investors"></label>
     <label>Tags <span class="hint">(comma separated)</span><input name="tags" value="${esc((v.tags || []).join(', '))}" placeholder="e.g. friend, founder, run club"></label>
-    <div class="row"><label>Stay in touch<select name="cadence">${opts(CADENCES, v.cadence || 0)}</select></label>
-      <label>Birthday <span class="hint">(any year is fine)</span><input type="date" name="birthday" value="${esc(v.birthday)}"></label></div>
+    <div class="row"><label>Relationship<select name="stage"><option value="">Not set</option>${opts(STAGES.map(x => [x[0], x[1]]), v.stage || '')}</select></label>
+      <label>Catch up<select name="cadence">${opts(CADENCES, v.cadence || 0)}</select></label></div>
+    <div class="row"><label>Birthday <span class="hint">(any year is fine)</span><input type="date" name="birthday" value="${esc(v.birthday)}"></label><span></span></div>
     <label>About them<textarea name="about" rows="4" placeholder="Partner's name, kids, pets, favorite food, what they care about…">${esc(v.about)}</textarea></label>`;
   modal(c ? `Edit ${c.name}` : 'Add a person', body, form => {
     const f = Object.fromEntries(new FormData(form));
     const data = {
       name: f.name.trim(), role: f.role.trim(), company: f.company.trim(), email: f.email.trim(), phone: f.phone.trim(),
       location: f.location.trim(), link: f.link.trim(), howMet: f.howMet.trim(), metOn: f.metOn, birthday: f.birthday,
-      cadence: +f.cadence || 0, about: f.about.trim(), offers: splitList(f.offers), needs: splitList(f.needs), tags: splitList(f.tags),
+      cadence: +f.cadence || 0, stage: f.stage || '', about: f.about.trim(), offers: splitList(f.offers), needs: splitList(f.needs), tags: splitList(f.tags),
       updatedAt: new Date().toISOString(),
     };
+    if (data.stage) data.needsReview = false;
     if (c) Object.assign(c, data);
     else { const n = newContact(data); location.hash = `#/person/${n.id}`; }
     toast('Saved.');
@@ -366,25 +379,26 @@ function suggestionItem(s) {
 }
 
 function viewToday() {
-  if (!db.contacts.length) {
+  if (!active().length) {
     return `<div class="card hero-empty">
       <h2>Remember everyone you meet</h2>
       <p>After you meet or catch up with someone, tap <b>Log a conversation</b>. Jot down what you talked about, what they can help with, what they're looking for, and anything to follow up on. FRM reminds you when to follow up and suggests who to introduce.</p>
-      <div class="btn-row" style="justify-content:center"><button class="btn primary" data-act="log">Log your first conversation</button><button class="btn" data-act="sample">Try it with sample people</button></div>
+      <div class="btn-row" style="justify-content:center"><a class="btn primary" href="#/import">Import your contacts</a><button class="btn" data-act="log">Log a conversation</button><button class="btn" data-act="sample">Try with sample people</button></div>
     </div>`;
   }
   const t = todayISO();
   const fus = openFollowups().filter(f => !f.due || f.due <= addDays(t, 7));
   const later = openFollowups().length - fus.length;
-  const recon = db.contacts.map(c => ({ c, over: reconnectOverdue(c) })).filter(x => x.over !== null).sort((a, b) => b.over - a.over);
-  const bdays = db.contacts.map(c => ({ c, d: nextBirthday(c) })).filter(x => x.d && diffDays(t, x.d) <= 30).sort((a, b) => a.d.localeCompare(b.d));
+  const recon = active().map(c => ({ c, over: reconnectOverdue(c) })).filter(x => x.over !== null).sort((a, b) => b.over - a.over);
+  const bdays = active().map(c => ({ c, d: nextBirthday(c) })).filter(x => x.d && diffDays(t, x.d) <= 30).sort((a, b) => a.d.localeCompare(b.d));
   const sugg = introSuggestions().slice(0, 4);
   const upcoming = db.events.filter(e => e.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
   const needBackup = !signedIn() && (!db.lastExport || diffDays(db.lastExport.slice(0, 10), t) > 14);
   const hour = new Date().getHours();
   return `
     <div class="page-head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}</h1>
-      <p class="sub">${db.contacts.length} people · ${openFollowups().length} open follow-ups</p></div></div>
+      <p class="sub">${active().length} people · ${openFollowups().length} open follow-ups</p></div></div>
+    ${(() => { const n = db.contacts.filter(c => c.needsReview && !c.archived).length; return n ? `<div class="banner"><span><b>${n}</b> imported ${n === 1 ? 'contact is' : 'contacts are'} waiting to be sorted. Do a few at a time.</span><a class="btn small primary" href="#/sort">Continue sorting</a></div>` : ''; })()}
     ${needBackup ? `<div class="banner"><span>Your notes are only on this device. Sign in to sync and back them up automatically.</span><a class="btn small" href="#/settings">Turn on sync</a></div>` : ''}
     <section class="section"><h2>Follow-ups <span class="count">due this week</span></h2>
       <div class="card list">${fus.length ? fus.map(f => followupItem(f)).join('') : `<div class="empty">Nothing due. Nice.</div>`}
@@ -401,23 +415,37 @@ function viewToday() {
       ${sugg.length ? sugg.map(suggestionItem).join('') : `<div class="empty">Add what people <b>can help with</b> and what they're <b>looking for</b>, and matches show up here.</div>`}</div></section>`;
 }
 
-const peopleState = { q: '', tag: '', sort: 'recent' };
+const peopleState = { q: '', tag: '', sort: 'recent', group: '' };
 function viewPeople() {
   const tags = {};
-  db.contacts.forEach(c => (c.tags || []).forEach(t => { const k = norm(t); tags[k] = tags[k] || { label: t, n: 0 }; tags[k].n++; }));
+  active().forEach(c => (c.tags || []).forEach(t => { const k = norm(t); tags[k] = tags[k] || { label: t, n: 0 }; tags[k].n++; }));
   const tagList = Object.entries(tags).sort((a, b) => b[1].n - a[1].n).slice(0, 20);
   return `
-    <div class="page-head"><div><h1>People</h1><p class="sub">${db.contacts.length} in your network</p></div>
-      <button class="btn primary" data-act="new-person">＋ Add person</button></div>
+    <div class="page-head"><div><h1>People</h1><p class="sub">${active().length} in your network</p></div>
+      <div class="btn-row"><a class="btn" href="#/import">Import</a><button class="btn primary" data-act="new-person">＋ Add person</button></div></div>
     <div class="toolbar"><input type="search" id="q" placeholder="Search names, companies, notes, “can help with”…" value="${esc(peopleState.q)}" aria-label="Search people">
+      <select id="group" aria-label="Show" style="width:auto">${opts(peopleGroups(), peopleState.group)}</select>
       <select id="sort" aria-label="Sort" style="width:auto">${opts([['recent', 'Recently talked'], ['name', 'Name'], ['stale', 'Longest since talked'], ['added', 'Recently added']], peopleState.sort)}</select></div>
     ${tagList.length ? `<div class="tagbar">${tagList.map(([k, v]) => `<button class="pill${peopleState.tag === k ? ' on' : ''}" data-act="tag" data-tag="${esc(k)}">${esc(v.label)} ${v.n}</button>`).join('')}</div>` : ''}
     <div class="card list" id="plist"></div>`;
 }
+function peopleGroups() {
+  const n = f => db.contacts.filter(f).length;
+  const g = [['', 'Everyone']];
+  STAGES.forEach(([v, l]) => { const k = n(c => !c.archived && c.stage === v); if (k) g.push([v, `${l} (${k})`]); });
+  const review = n(c => !c.archived && c.needsReview), hidden = n(c => c.archived);
+  if (review) g.push(['review', `To sort (${review})`]);
+  if (hidden) g.push(['hidden', `Hidden (${hidden})`]);
+  return g;
+}
 function drawPeopleList() {
   const el = $('#plist'); if (!el) return;
   const q = norm(peopleState.q);
+  const grp = peopleState.group;
   let list = db.contacts.filter(c => {
+    if (grp === 'hidden' ? !c.archived : c.archived) return false;
+    if (grp === 'review' && !c.needsReview) return false;
+    if (grp && grp !== 'hidden' && grp !== 'review' && c.stage !== grp) return false;
     if (peopleState.tag && !(c.tags || []).some(t => norm(t) === peopleState.tag)) return false;
     if (!q) return true;
     const hay = [c.name, c.role, c.company, c.location, c.howMet, c.about, c.email, ...(c.tags || []), ...(c.offers || []), ...(c.needs || []),
@@ -437,7 +465,7 @@ function drawPeopleList() {
     return `<a class="item" href="#/person/${c.id}">${avatar(c)}<div class="grow">
       <div class="title">${esc(c.name)}</div>
       <div class="meta">${[roleLine(c), c.location].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</div>
-      <div>${pills((c.tags || []).slice(0, 4))}</div></div>
+      <div>${c.stage ? `<span class="pill stage">${esc(stageLabel(c.stage))}</span>` : c.needsReview && !c.archived ? '<span class="pill need">to sort</span>' : ''}${pills((c.tags || []).slice(0, 3))}</div></div>
       <div class="actions" style="flex-direction:column;align-items:flex-end;gap:4px"><span class="meta">${rel(lc.get(c.id))}</span>
       ${n ? `<span class="badge soon">${n} to do</span>` : ''}${over !== null ? `<span class="badge late">check in</span>` : ''}</div></a>`;
   }).join('') : `<div class="empty">${db.contacts.length ? 'No one matches.' : 'No people yet. Log a conversation or add someone.'}</div>`;
@@ -459,6 +487,8 @@ function viewPerson(id) {
     <div class="profile">${avatar(c, true)}<div class="grow"><h1>${esc(c.name)}</h1>
       <p class="sub">${[roleLine(c), c.location].filter(Boolean).map(esc).join(' · ')}</p></div>
       <button class="btn" data-act="edit-person" data-id="${c.id}">Edit</button></div>
+    ${c.archived ? `<div class="banner"><span>${esc(firstName(c))} is hidden: not shown in your lists, reminders or intro ideas.</span><button class="btn small" data-act="unhide" data-id="${c.id}">Show again</button></div>` : ''}
+    ${c.needsReview && !c.archived ? `<div class="banner"><span>Imported and not sorted yet.</span><a class="btn small" href="#/sort">Sort contacts</a></div>` : ''}
     <div class="btn-row" style="margin-bottom:16px">
       <button class="btn primary" data-act="log" data-person="${c.id}">Log conversation</button>
       <button class="btn" data-act="fu-new" data-person="${c.id}">＋ Follow-up</button>
@@ -467,11 +497,12 @@ function viewPerson(id) {
     </div>
     <div class="card">
       <div class="facts">
+        ${fact('Relationship', c.stage ? `<span class="pill stage">${esc(stageLabel(c.stage))}</span>` : '<span class="sub">Not set</span>')}
         ${fact('Can help with', (c.offers || []).length ? pills(c.offers, 'offer') : '<span class="sub">Not noted yet</span>')}
         ${fact('Looking for', (c.needs || []).length ? pills(c.needs, 'need') : '<span class="sub">Not noted yet</span>')}
         ${fact('How you met', esc([c.howMet, c.metOn ? fmtDate(c.metOn) : ''].filter(Boolean).join(', ')))}
         ${fact('Last talked', esc(rel(lastContact(c))))}
-        ${fact('Stay in touch', esc(cad ? cad[1] : '') + (reconnectOverdue(c) !== null ? ' <span class="badge late">due</span>' : ''))}
+        ${fact('Catch up', esc(cad ? cad[1] : '') + (reconnectOverdue(c) !== null ? ' <span class="badge late">due</span>' : ''))}
         ${fact('Birthday', c.birthday ? esc(new Date(c.birthday + 'T00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' })) : '')}
         ${fact('Email', c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '')}
         ${fact('Phone', c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : '')}
@@ -490,7 +521,7 @@ function viewPerson(id) {
     <section class="section"><h2>Conversations <span class="count">${ints.length}</span></h2><div class="card list">
       ${ints.length ? ints.map(i => interactionItem(i, id)).join('') : `<div class="empty">No conversations logged yet.</div>`}</div></section>
     ${evs.length ? `<section class="section"><h2>Events</h2><div class="card list">${evs.map(e => `<a class="item" href="#/event/${e.id}"><div class="grow"><div class="title">${esc(e.name)}</div><div class="meta">${fmtDate(e.date)}</div></div></a>`).join('')}</div></section>` : ''}
-    <p style="margin-top:32px"><button class="btn small ghost danger" data-act="del-person" data-id="${c.id}">Delete ${esc(c.name)}</button></p>`;
+    <p style="margin-top:32px" class="btn-row">${c.archived ? '' : `<button class="btn small ghost" data-act="hide" data-id="${c.id}">Hide ${esc(firstName(c))}</button>`}<button class="btn small ghost danger" data-act="del-person" data-id="${c.id}">Delete ${esc(c.name)}</button></p>`;
 }
 function interactionItem(i, viewerId) {
   const others = i.contactIds.filter(x => x !== viewerId);
@@ -555,6 +586,12 @@ function viewSettings() {
   const on = signedIn();
   return `<div class="page-head"><div><h1>Your data</h1><p class="sub">${on ? 'Saved on this device and synced to your account.' : 'Saved on this device. Sign in to sync it.'}</p></div></div>
     ${typeof syncCardHTML === 'function' ? syncCardHTML() : ''}
+    ${typeof assistantCardHTML === 'function' ? assistantCardHTML() : ''}
+    <div class="card" style="padding:16px;margin-bottom:16px">
+      <h3>Import contacts</h3>
+      <p class="sub" style="margin:6px 0 12px">Bring in people from your phone, Google, Outlook or a spreadsheet, then sort them a few at a time.</p>
+      <div class="btn-row"><a class="btn primary" href="#/import">Import contacts</a>${db.contacts.some(c => c.needsReview && !c.archived) ? '<a class="btn" href="#/sort">Continue sorting</a>' : ''}</div>
+    </div>
     <div class="card" style="padding:16px">
       <h3>Backup file</h3>
       <p class="sub" style="margin:6px 0 12px">A copy of everything you can keep yourself. ${on ? 'Restoring one replaces your data on every device.' : ''}${db.lastExport ? ` Last backup: ${rel(db.lastExport.slice(0, 10))}.` : ' You have not backed up yet.'}</p>
@@ -586,9 +623,9 @@ function exportJSON() {
   render();
 }
 function exportCSV() {
-  const cols = ['name', 'role', 'company', 'email', 'phone', 'location', 'link', 'howMet', 'metOn', 'birthday', 'tags', 'offers', 'needs', 'about', 'lastTalked'];
+  const cols = ['name', 'role', 'company', 'email', 'phone', 'location', 'link', 'howMet', 'metOn', 'birthday', 'stage', 'tags', 'offers', 'needs', 'about', 'lastTalked'];
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = db.contacts.map(c => cols.map(k => cell(k === 'lastTalked' ? lastContact(c) : Array.isArray(c[k]) ? c[k].join(', ') : c[k])).join(','));
+  const rows = db.contacts.map(c => cols.map(k => cell(k === 'stage' ? stageLabel(c.stage) : k === 'lastTalked' ? lastContact(c) : Array.isArray(c[k]) ? c[k].join(', ') : c[k])).join(','));
   download(`frm-people-${todayISO()}.csv`, [cols.join(','), ...rows].join('\n'), 'text/csv');
 }
 function importJSON(file) {
@@ -640,6 +677,8 @@ document.addEventListener('click', e => {
       db.events.forEach(ev => { ev.contactIds = (ev.contactIds || []).filter(x => x !== d.id); });
       save(); location.hash = '#/people'; toast('Deleted.'); break;
     }
+    case 'hide': { const c = person(d.id); c.archived = true; c.updatedAt = new Date().toISOString(); save(); render(); toast(`${c.name} hidden. Find them under People → Hidden.`); break; }
+    case 'unhide': { const c = person(d.id); c.archived = false; c.updatedAt = new Date().toISOString(); save(); render(); toast('Showing again.'); break; }
     case 'fu-new': openFollowup({ contactId: d.person }); break;
     case 'fu-edit': openFollowup({ edit: d.id }); break;
     case 'fu-toggle': { const f = find(db.followups); f.done = !f.done; f.doneAt = f.done ? new Date().toISOString() : null; save(); render(); if (f.done) toast('Done ✓'); break; }
@@ -675,20 +714,22 @@ document.addEventListener('click', e => {
 let lastView = '';
 function render() {
   const [v, id] = (location.hash.replace(/^#\/?/, '') || 'today').split('/');
-  const views = { today: viewToday, people: viewPeople, person: viewPerson, events: viewEvents, event: viewEvent, intros: viewIntros, settings: viewSettings };
+  const views = { today: viewToday, people: viewPeople, person: viewPerson, events: viewEvents, event: viewEvent, intros: viewIntros, settings: viewSettings, ...(window.FRM_VIEWS || {}) };
   const fn = views[v] || viewToday;
   const key = v + '/' + (id || '');
   const y = window.scrollY;
   $('#view').innerHTML = fn(id);
   if (key === lastView) window.scrollTo(0, y); else window.scrollTo(0, 0);
   lastView = key;
-  const navKey = { person: 'people', event: 'events' }[v] || (views[v] ? v : 'today');
+  const navKey = { person: 'people', event: 'events', import: 'people', sort: 'people' }[v] || (views[v] ? v : 'today');
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === navKey));
   if (v === 'people') {
     drawPeopleList();
     $('#q').addEventListener('input', e => { peopleState.q = e.target.value; drawPeopleList(); });
     $('#sort').addEventListener('change', e => { peopleState.sort = e.target.value; drawPeopleList(); });
+    $('#group').addEventListener('change', e => { peopleState.group = e.target.value; drawPeopleList(); });
   }
+  if (v === 'import' && typeof drawImportList === 'function') drawImportList();
   const imp = $('#importfile'); if (imp) imp.addEventListener('change', e => e.target.files[0] && importJSON(e.target.files[0]));
 }
 window.addEventListener('hashchange', render);
