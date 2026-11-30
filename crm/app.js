@@ -12,8 +12,11 @@ const STAGES = [
   ['develop', 'Want to develop', 'Someone you want to get closer to'],
   ['maintain', 'Maintain', 'Solid already; keep it that way'],
   ['slow', 'Let it slow down', 'Fine to drift; check in now and then'],
+  ['connection', 'Just a connection', 'Good to know; no reminders'],
 ];
-const STAGE_RHYTHM = { 'new-friend': 7, 'new-contact': 30, develop: 30, maintain: 90, slow: 365 };
+const STAGE_RHYTHM = { 'new-friend': 7, 'new-contact': 30, develop: 30, maintain: 90, slow: 365, connection: 0 };
+const isConnection = c => c.stage === 'connection';
+const myPeople = () => db.contacts.filter(c => !c.archived && !isConnection(c));
 const stageLabel = v => (STAGES.find(s => s[0] === v) || [])[1] || '';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -95,21 +98,22 @@ function introSuggestions(onlyIds) {
   const pool = onlyIds ? active().filter(c => onlyIds.includes(c.id)) : active();
   const made = new Set(db.intros.map(i => pairKey(i.aId, i.bId)));
   const dismissed = new Set(db.dismissed || []);
-  const out = [];
-  for (let i = 0; i < pool.length; i++) {
-    for (let j = i + 1; j < pool.length; j++) {
-      const a = pool[i], b = pool[j], key = pairKey(a.id, b.id);
-      if (made.has(key) || dismissed.has(key)) continue;
-      const reasons = [];
-      const scan = (giver, taker) => (giver.offers || []).forEach(o => (taker.needs || []).forEach(n => {
-        if (termMatch(o, n)) reasons.push(`${giver.name} can help ${taker.name} with “${n}”`);
-      }));
-      scan(a, b); scan(b, a);
-      if (!reasons.length) continue;
-      const shared = (a.tags || []).filter(t => (b.tags || []).some(u => norm(u) === norm(t)));
-      out.push({ a, b, key, reasons, shared, score: reasons.length * 2 + shared.length });
-    }
+  const givers = pool.filter(c => (c.offers || []).length), takers = pool.filter(c => (c.needs || []).length);
+  const found = new Map();
+  for (const g of givers) for (const t of takers) {
+    if (g === t) continue;
+    const key = pairKey(g.id, t.id);
+    if (made.has(key) || dismissed.has(key)) continue;
+    g.offers.forEach(o => t.needs.forEach(n => {
+      if (!termMatch(o, n)) return;
+      if (!found.has(key)) found.set(key, { a: g, b: t, key, reasons: [] });
+      found.get(key).reasons.push(`${g.name} can help ${t.name} with “${n}”`);
+    }));
   }
+  const out = [...found.values()].map(s => {
+    const shared = (s.a.tags || []).filter(t => (s.b.tags || []).some(u => norm(u) === norm(t)));
+    return { ...s, shared, score: s.reasons.length * 2 + shared.length };
+  });
   return out.sort((x, y) => y.score - x.score);
 }
 
@@ -397,7 +401,7 @@ function viewToday() {
   const hour = new Date().getHours();
   return `
     <div class="page-head"><div><h1>Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}</h1>
-      <p class="sub">${active().length} people · ${openFollowups().length} open follow-ups</p></div></div>
+      <p class="sub">${myPeople().length} people · ${openFollowups().length} open follow-ups</p></div></div>
     ${(() => { const n = db.contacts.filter(c => c.needsReview && !c.archived).length; return n ? `<div class="banner"><span><b>${n}</b> imported ${n === 1 ? 'contact is' : 'contacts are'} waiting to be sorted. Do a few at a time.</span><a class="btn small primary" href="#/sort">Continue sorting</a></div>` : ''; })()}
     ${needBackup ? `<div class="banner"><span>Your notes are only on this device. Sign in to sync and back them up automatically.</span><a class="btn small" href="#/settings">Turn on sync</a></div>` : ''}
     <section class="section"><h2>Follow-ups <span class="count">due this week</span></h2>
@@ -418,11 +422,11 @@ function viewToday() {
 const peopleState = { q: '', tag: '', sort: 'recent', group: '' };
 function viewPeople() {
   const tags = {};
-  active().forEach(c => (c.tags || []).forEach(t => { const k = norm(t); tags[k] = tags[k] || { label: t, n: 0 }; tags[k].n++; }));
+  myPeople().forEach(c => (c.tags || []).forEach(t => { const k = norm(t); tags[k] = tags[k] || { label: t, n: 0 }; tags[k].n++; }));
   const tagList = Object.entries(tags).sort((a, b) => b[1].n - a[1].n).slice(0, 20);
   return `
-    <div class="page-head"><div><h1>People</h1><p class="sub">${active().length} in your network</p></div>
-      <div class="btn-row"><a class="btn" href="#/import">Import</a><button class="btn primary" data-act="new-person">＋ Add person</button></div></div>
+    <div class="page-head"><div><h1>People</h1><p class="sub">${myPeople().length} in your network${(() => { const n = active().filter(isConnection).length; return n ? ` · ${n} ${n === 1 ? 'connection' : 'connections'}` : ''; })()}</p></div>
+      <div class="btn-row"><a class="btn" href="#/import">Import</a>${db.contacts.some(c => c.linkedin) ? '<a class="btn" href="#/linkedin">LinkedIn</a>' : ''}<button class="btn primary" data-act="new-person">＋ Add person</button></div></div>
     <div class="toolbar"><input type="search" id="q" placeholder="Search names, companies, notes, “can help with”…" value="${esc(peopleState.q)}" aria-label="Search people">
       <select id="group" aria-label="Show" style="width:auto">${opts(peopleGroups(), peopleState.group)}</select>
       <select id="sort" aria-label="Sort" style="width:auto">${opts([['recent', 'Recently talked'], ['name', 'Name'], ['stale', 'Longest since talked'], ['added', 'Recently added']], peopleState.sort)}</select></div>
@@ -431,10 +435,13 @@ function viewPeople() {
 }
 function peopleGroups() {
   const n = f => db.contacts.filter(f).length;
-  const g = [['', 'Everyone']];
+  const conns = n(c => !c.archived && isConnection(c));
+  const g = [['', conns ? 'My people' : 'Everyone']];
   STAGES.forEach(([v, l]) => { const k = n(c => !c.archived && c.stage === v); if (k) g.push([v, `${l} (${k})`]); });
-  const review = n(c => !c.archived && c.needsReview), hidden = n(c => c.archived);
+  const review = n(c => !c.archived && c.needsReview), hidden = n(c => c.archived), toRemove = n(c => c.linkedin && c.linkedin.remove && !c.linkedin.removedOn);
   if (review) g.push(['review', `To sort (${review})`]);
+  if (toRemove) g.push(['li-remove', `To remove on LinkedIn (${toRemove})`]);
+  if (conns) g.push(['all', 'Everyone, including connections']);
   if (hidden) g.push(['hidden', `Hidden (${hidden})`]);
   return g;
 }
@@ -444,11 +451,13 @@ function drawPeopleList() {
   const grp = peopleState.group;
   let list = db.contacts.filter(c => {
     if (grp === 'hidden' ? !c.archived : c.archived) return false;
+    if (grp === '' && isConnection(c) && !q) return false; // connections stay out of the main list unless you search
     if (grp === 'review' && !c.needsReview) return false;
-    if (grp && grp !== 'hidden' && grp !== 'review' && c.stage !== grp) return false;
+    if (grp === 'li-remove' && !(c.linkedin && c.linkedin.remove && !c.linkedin.removedOn)) return false;
+    if (grp && !['hidden', 'review', 'all', 'li-remove'].includes(grp) && c.stage !== grp) return false;
     if (peopleState.tag && !(c.tags || []).some(t => norm(t) === peopleState.tag)) return false;
     if (!q) return true;
-    const hay = [c.name, c.role, c.company, c.location, c.howMet, c.about, c.email, ...(c.tags || []), ...(c.offers || []), ...(c.needs || []),
+    const hay = [c.name, c.role, c.company, c.location, c.howMet, c.about, c.email, c.linkedin ? c.linkedin.position + ' ' + c.linkedin.company : '', ...(c.tags || []), ...(c.offers || []), ...(c.needs || []),
       ...interactionsOf(c.id).map(i => i.notes)].join(' ').toLowerCase();
     return q.split(/\s+/).every(w => hay.includes(w));
   });
@@ -506,7 +515,8 @@ function viewPerson(id) {
         ${fact('Birthday', c.birthday ? esc(new Date(c.birthday + 'T00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' })) : '')}
         ${fact('Email', c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '')}
         ${fact('Phone', c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : '')}
-        ${fact('Link', safeLink ? `<a href="${esc(safeLink)}" target="_blank" rel="noopener">${esc(c.link)}</a>` : '')}
+        ${fact('LinkedIn', c.linkedin ? `${typeof liSummary === 'function' ? liSummary(c) : ''}${c.linkedin.removedOn ? ` · removed ${esc(fmtDate(c.linkedin.removedOn))}` : ''}<br>${typeof liProfileLink === 'function' ? liProfileLink(c) : ''}` : '')}
+        ${fact('Link', safeLink && !(c.linkedin && c.link === c.linkedin.url) ? `<a href="${esc(safeLink)}" target="_blank" rel="noopener">${esc(c.link)}</a>` : '')}
         ${fact('Tags', pills(c.tags))}
       </div>
       ${c.about ? `<div class="about">${esc(c.about)}</div>` : ''}
@@ -521,7 +531,7 @@ function viewPerson(id) {
     <section class="section"><h2>Conversations <span class="count">${ints.length}</span></h2><div class="card list">
       ${ints.length ? ints.map(i => interactionItem(i, id)).join('') : `<div class="empty">No conversations logged yet.</div>`}</div></section>
     ${evs.length ? `<section class="section"><h2>Events</h2><div class="card list">${evs.map(e => `<a class="item" href="#/event/${e.id}"><div class="grow"><div class="title">${esc(e.name)}</div><div class="meta">${fmtDate(e.date)}</div></div></a>`).join('')}</div></section>` : ''}
-    <p style="margin-top:32px" class="btn-row">${c.archived ? '' : `<button class="btn small ghost" data-act="hide" data-id="${c.id}">Hide ${esc(firstName(c))}</button>`}<button class="btn small ghost danger" data-act="del-person" data-id="${c.id}">Delete ${esc(c.name)}</button></p>`;
+    <p style="margin-top:32px" class="btn-row">${c.linkedin && !c.linkedin.removedOn ? `<button class="btn small ghost" data-act="li-flag" data-id="${c.id}">${c.linkedin.remove ? 'Keep on LinkedIn' : 'Mark to remove on LinkedIn'}</button>` : ''}${c.archived ? '' : `<button class="btn small ghost" data-act="hide" data-id="${c.id}">Hide ${esc(firstName(c))}</button>`}<button class="btn small ghost danger" data-act="del-person" data-id="${c.id}">Delete ${esc(c.name)}</button></p>`;
 }
 function interactionItem(i, viewerId) {
   const others = i.contactIds.filter(x => x !== viewerId);
@@ -590,7 +600,7 @@ function viewSettings() {
     <div class="card" style="padding:16px;margin-bottom:16px">
       <h3>Import contacts</h3>
       <p class="sub" style="margin:6px 0 12px">Bring in people from your phone, Google, Outlook or a spreadsheet, then sort them a few at a time.</p>
-      <div class="btn-row"><a class="btn primary" href="#/import">Import contacts</a>${db.contacts.some(c => c.needsReview && !c.archived) ? '<a class="btn" href="#/sort">Continue sorting</a>' : ''}</div>
+      <div class="btn-row"><a class="btn primary" href="#/import">Import contacts</a><a class="btn" href="#/linkedin">LinkedIn connections</a>${db.contacts.some(c => c.needsReview && !c.archived) ? '<a class="btn" href="#/sort">Continue sorting</a>' : ''}</div>
     </div>
     <div class="card" style="padding:16px">
       <h3>Backup file</h3>
@@ -721,7 +731,7 @@ function render() {
   $('#view').innerHTML = fn(id);
   if (key === lastView) window.scrollTo(0, y); else window.scrollTo(0, 0);
   lastView = key;
-  const navKey = { person: 'people', event: 'events', import: 'people', sort: 'people' }[v] || (views[v] ? v : 'today');
+  const navKey = { person: 'people', event: 'events', import: 'people', sort: 'people', linkedin: 'people' }[v] || (views[v] ? v : 'today');
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === navKey));
   if (v === 'people') {
     drawPeopleList();

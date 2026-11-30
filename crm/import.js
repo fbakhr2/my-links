@@ -182,11 +182,12 @@ function loadCandidates(raws, source) {
     if (c.match && person(c.match) && person(c.match).archived) c.sel = false;
   });
   out.sort((a, b) => a.name.localeCompare(b.name));
-  Object.assign(imp, { step: 'preview', cands: out, noName: raws.length - all.length, dupes: all.length - out.length, q: '', source });
+  Object.assign(imp, { step: 'preview', kind: 'contacts', cands: out, noName: raws.length - all.length, dupes: all.length - out.length, q: '', source });
   location.hash = '#/import'; render();
 }
 
 async function readFiles(files) {
+  if (typeof tryLinkedIn === 'function' && await tryLinkedIn(files)) return;
   const raws = [];
   for (const f of files) {
     const text = await f.text();
@@ -209,6 +210,7 @@ async function pickFromPhone() {
 }
 
 function commitImport() {
+  if (imp.kind === 'linkedin') { commitLinkedIn(); return; }
   let added = 0, merged = 0;
   const now = new Date().toISOString();
   imp.cands.filter(c => c.sel).forEach(c => {
@@ -239,17 +241,33 @@ function drawImportList() {
     return `<label class="item irow"><input type="checkbox" data-imp="${i}" ${c.sel ? 'checked' : ''}>
       <div class="grow"><div class="title">${esc(c.name)}</div>
         <div class="meta">${[roleLine(c), c.email || c.phone].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</div>
-        <div>${c.about ? '<span class="pill">has notes</span>' : ''}${c.birthday ? '<span class="pill">birthday</span>' : ''}${ex ? `<span class="badge soon">${ex.archived ? 'hidden earlier' : 'already in FRM: adds missing details'}</span>` : ''}</div></div></label>`;
+        <div>${c.kind === 'linkedin'
+          ? `${c.linkedin.messages ? `<span class="pill offer">messaged ${c.linkedin.messages}×</span>` : ''}${ex ? `<span class="badge soon">${ex.archived ? 'hidden earlier' : `matches ${esc(ex.name)} (by ${c.matchHow})`}</span>` : ''}`
+          : `${c.about ? '<span class="pill">has notes</span>' : ''}${c.birthday ? '<span class="pill">birthday</span>' : ''}${ex ? `<span class="badge soon">${ex.archived ? 'hidden earlier' : 'already in FRM: adds missing details'}</span>` : ''}`}</div></div></label>`;
   }).join('') + (list.length > SHOW_MAX ? `<div class="empty">Showing ${SHOW_MAX} of ${list.length}. Search to find others. “Select all” still covers all ${list.length}.</div>` : '')
     : '<div class="empty">No one matches.</div>';
   updateImportCount();
 }
 function updateImportCount() {
   const n = imp.cands.filter(c => c.sel).length;
-  const b = $('#imp-go'); if (b) { b.textContent = `Import ${n} contact${n === 1 ? '' : 's'}`; b.disabled = !n; }
+  const b = $('#imp-go'); if (b) { b.textContent = `Import ${n} ${imp.kind === 'linkedin' ? 'connection' : 'contact'}${n === 1 ? '' : 's'}`; b.disabled = !n; }
 }
 
 window.FRM_VIEWS.import = function viewImport() {
+  if (imp.step === 'done' && typeof lastView === 'string' && lastView !== 'import/') { imp.step = 'choose'; imp.result = null; }
+  if (imp.step === 'preview' && imp.cands.length && imp.kind === 'linkedin') {
+    const already = imp.cands.filter(c => c.match).length, fresh = imp.cands.length - already, talked = imp.cands.filter(c => c.linkedin.messages).length;
+    return `<p class="sub" style="margin-bottom:12px"><a href="#/import" data-act="imp-reset">← Choose a different file</a></p>
+      <div class="page-head"><div><h1>Import LinkedIn connections</h1>
+        <p class="sub">Found <b>${imp.cands.length}</b> ${plural(imp.cands.length, 'connection', 'connections')}.${imp.withMessages ? ` You've messaged ${talked} of them.` : ''}${imp.dupes ? ` ${imp.dupes} ${plural(imp.dupes, 'duplicate was', 'duplicates were')} combined.` : ''}</p></div></div>
+      <div class="card" style="padding:14px 16px;margin-bottom:12px"><ul class="sub" style="margin:0;padding-left:18px">
+        <li><b>${already}</b> ${plural(already, 'is', 'are')} already in FRM: ${plural(already, 'they get', 'they get')} their LinkedIn profile, job and connection date added. Check the matches below.</li>
+        <li><b>${fresh}</b> ${plural(fresh, 'comes', 'come')} in as <b>Just a connection</b>: no reminders and kept out of your main list, but searchable and used for intro ideas. You can review them afterwards.</li></ul></div>
+      <div class="toolbar"><input type="search" id="impq" placeholder="Search…" value="${esc(imp.q)}" aria-label="Search connections">
+        <button class="btn small" data-act="imp-all">Select all</button><button class="btn small" data-act="imp-none">Select none</button></div>
+      <div class="card list" id="implist"></div>
+      <div class="sticky-bar"><button class="btn primary" id="imp-go" data-act="imp-go">Import</button></div>`;
+  }
   if (imp.step === 'preview' && imp.cands.length) {
     const already = imp.cands.filter(c => c.match).length;
     return `<p class="sub" style="margin-bottom:12px"><a href="#/import" data-act="imp-reset">← Choose a different file</a></p>
@@ -261,6 +279,12 @@ window.FRM_VIEWS.import = function viewImport() {
       <div class="card list" id="implist"></div>
       <div class="sticky-bar"><button class="btn primary" id="imp-go" data-act="imp-go">Import</button></div>`;
   }
+  if (imp.step === 'done' && imp.result && imp.result.kind === 'linkedin') {
+    const { added, merged, messaged } = imp.result;
+    return `<div class="card hero-empty"><h2>Added ${added} LinkedIn ${plural(added, 'connection', 'connections')}</h2>
+      <p>${merged ? `${merged} ${plural(merged, 'person', 'people')} already in FRM got their LinkedIn details. ` : ''}The new ones are filed as <b>Just a connection</b>, so your main list and reminders stay focused on people you actually keep up with.${messaged ? ` You've messaged ${messaged} of them; they come first when you review.` : ''}</p>
+      <div class="btn-row" style="justify-content:center"><a class="btn primary" href="#/sort/linkedin">Review connections</a><a class="btn" href="#/linkedin">LinkedIn overview</a></div></div>`;
+  }
   if (imp.step === 'done' && imp.result) {
     const { added, merged } = imp.result;
     return `<div class="card hero-empty"><h2>Imported ${added} ${added === 1 ? 'person' : 'people'}</h2>
@@ -270,10 +294,10 @@ window.FRM_VIEWS.import = function viewImport() {
   return `<div class="page-head"><div><h1>Import contacts</h1><p class="sub">Bring in the people from your phone or email. Notes, birthdays, companies and job titles come along too.</p></div></div>
     <div class="card" style="padding:16px">
       <div class="btn-row">
-        <label class="btn primary" style="margin:0;color:var(--on-navy)">Choose a contacts file<input type="file" id="impfile" accept=".vcf,.vcard,.csv,.txt,text/vcard,text/x-vcard,text/csv" multiple hidden></label>
+        <label class="btn primary" style="margin:0;color:var(--on-navy)">Choose a contacts file<input type="file" id="impfile" accept=".vcf,.vcard,.csv,.txt,.zip,text/vcard,text/x-vcard,text/csv,application/zip" multiple hidden></label>
         ${canPick() ? '<button class="btn" data-act="imp-pick">Pick from this phone</button>' : ''}
       </div>
-      <p class="sub" style="margin-top:10px">Works with .vcf (vCard) files from iPhone, Mac and Google, and .csv files from Google, Outlook and spreadsheets. The file is read on this device.</p>
+      <p class="sub" style="margin-top:10px">Works with .vcf (vCard) files from iPhone, Mac and Google, .csv files from Google, Outlook and spreadsheets, and LinkedIn's data export (.zip or Connections.csv). The file is read on this device.</p>
     </div>
     <section class="section"><h2>How to get your contacts file</h2><div class="card list">
       <details class="item help"><summary><b>iPhone</b></summary><ol>
@@ -288,6 +312,11 @@ window.FRM_VIEWS.import = function viewImport() {
       <details class="item help"><summary><b>Mac</b></summary><ol>
         <li>Open <b>Contacts</b>, click any contact, press <b>⌘A</b> to select everyone.</li>
         <li><b>File → Export → Export vCard</b>, then choose that file here.</li></ol></details>
+      <details class="item help"><summary><b>LinkedIn connections</b></summary><ol>
+        <li>On LinkedIn, open <b>Settings → Data privacy → Get a copy of your data</b>.</li>
+        <li>Choose <b>Want something in particular?</b>, tick <b>Connections</b> (and <b>Messages</b> so FRM knows who you've actually talked to), then <b>Request archive</b>.</li>
+        <li>When LinkedIn emails you, download the <b>.zip</b> and choose it here.</li></ol>
+        <p class="sub">Connections come in quietly as <b>Just a connection</b> and are matched to people you already have. <a href="#/linkedin">More about LinkedIn in FRM</a>.</p></details>
       <details class="item help"><summary><b>Outlook</b></summary><ol>
         <li>In Outlook on the web go to <b>People</b>, then <b>Manage contacts → Export contacts</b>.</li>
         <li>Choose that .csv file here.</li></ol></details>
@@ -299,24 +328,40 @@ const RHYTHMS = [[1, 'Daily'], [7, 'Weekly'], [30, 'Monthly'], [90, 'Every 3 mon
 const SORT_SIZES = [10, 25, 50];
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
-const sortS = { started: false, size: +(lsGet('frm.sortSize') || 25), history: [], skipped: new Set(), current: null, draft: null, sortedThisRound: 0 };
+const sortS = { mode: 'contacts', started: false, size: +(lsGet('frm.sortSize') || 25), history: [], skipped: new Set(), current: null, draft: null, sortedThisRound: 0 };
 
-const toSort = () => db.contacts.filter(c => c.needsReview && !c.archived);
-function sortQueue() { return toSort().filter(c => !sortS.skipped.has(c.id)).sort((a, b) => a.name.localeCompare(b.name)); }
+const toSort = () => (sortS.mode === 'linkedin' ? liToReview() : db.contacts.filter(c => c.needsReview && !c.archived));
+function sortQueue() {
+  const q = toSort().filter(c => !sortS.skipped.has(c.id));
+  if (sortS.mode === 'linkedin') return q.sort((a, b) => (b.linkedin.messages || 0) - (a.linkedin.messages || 0) || (b.linkedin.lastMessaged || '').localeCompare(a.linkedin.lastMessaged || '') || (b.linkedin.connectedOn || '').localeCompare(a.linkedin.connectedOn || '') || a.name.localeCompare(b.name));
+  return q.sort((a, b) => a.name.localeCompare(b.name));
+}
 function currentSortContact() {
   let c = sortS.current && person(sortS.current);
   if (!c) { c = sortQueue()[0] || null; sortS.current = c ? c.id : null; sortS.draft = null; }
   if (c && (!sortS.draft || sortS.draft.id !== c.id)) {
     sortS.draft = {
-      id: c.id, stage: c.archived ? 'hide' : (c.stage || ''), cadence: c.stage ? (c.cadence || 0) : null,
+      id: c.id, stage: c.archived ? 'hide' : (c.stage || ''), cadence: c.stage && c.stage !== 'connection' ? (c.cadence || 0) : null, rhythmTouched: false,
       about: c.about || '', howMet: c.howMet || '', tags: (c.tags || []).join(', '), offers: (c.offers || []).join(', '), needs: (c.needs || []).join(', '),
+      remove: !!(c.linkedin && c.linkedin.remove),
     };
   }
   return c;
 }
 
-window.FRM_VIEWS.sort = function viewSort() {
+window.FRM_VIEWS.sort = function viewSort(id) {
+  const mode = id === 'linkedin' ? 'linkedin' : 'contacts';
+  if (mode !== sortS.mode) Object.assign(sortS, { mode, started: false, history: [], skipped: new Set(), current: null, draft: null, sortedThisRound: 0 });
   const left = toSort().length;
+  const li = mode === 'linkedin';
+  if (!sortS.started && li) {
+    if (!left) return `<div class="card hero-empty"><h2>All connections reviewed</h2><p>Nothing waiting. New connections show up here after you update from LinkedIn.</p>
+      <div class="btn-row" style="justify-content:center"><a class="btn primary" href="#/linkedin">LinkedIn overview</a></div></div>`;
+    return `<div class="card hero-empty"><h2>${left} LinkedIn ${plural(left, 'connection', 'connections')} to review</h2>
+      <p>For each one: leave them as <b>Just a connection</b> (already picked; just press Save), say you actually know them by picking a relationship, or tick <b>remove on LinkedIn</b>. People you've messaged come first. Progress saves after every person.</p>
+      <p class="sub" style="margin-bottom:10px">How many per round?</p>
+      <div class="btn-row" style="justify-content:center">${SORT_SIZES.map(n => `<button class="btn${n === sortS.size ? ' primary' : ''}" data-act="sort-start" data-n="${n}">${n} at a time</button>`).join('')}</div></div>`;
+  }
   if (!sortS.started) {
     if (!left) return `<div class="card hero-empty"><h2>Everyone's sorted</h2><p>No one is waiting to be sorted. Import more contacts any time.</p>
       <div class="btn-row" style="justify-content:center"><a class="btn primary" href="#/people">See people</a><a class="btn" href="#/import">Import contacts</a></div></div>`;
@@ -334,6 +379,8 @@ window.FRM_VIEWS.sort = function viewSort() {
     if (sortS.skipped.size && left) return `<div class="card hero-empty"><h2>Only skipped people left</h2><p>You skipped ${left} ${left === 1 ? 'person' : 'people'}. Go through them again, or leave them for another day.</p>
       <div class="btn-row" style="justify-content:center"><button class="btn primary" data-act="sort-retry">Go through skipped</button><button class="btn" data-act="sort-break">Take a break</button></div></div>`;
     sortS.started = false;
+    if (li) return `<div class="card hero-empty"><h2>All connections reviewed 🎉</h2><p>${liToRemove().length ? `${liToRemove().length} marked to remove on LinkedIn.` : ''}</p>
+      <div class="btn-row" style="justify-content:center"><a class="btn primary" href="#/linkedin">LinkedIn overview</a></div></div>`;
     return `<div class="card hero-empty"><h2>All sorted 🎉</h2><p>Everyone you imported has a place now. Check <b>Today</b> for who to reach out to.</p>
       <div class="btn-row" style="justify-content:center"><a class="btn primary" href="#/today">Go to Today</a><a class="btn" href="#/people">See people</a></div></div>`;
   }
@@ -343,17 +390,19 @@ window.FRM_VIEWS.sort = function viewSort() {
   const rhythm = d.cadence === null ? (STAGE_RHYTHM[d.stage] ?? null) : d.cadence;
   const contact = [c.email, c.phone, c.location].filter(Boolean).map(esc).join(' · ');
   return `<div class="sort-top"><div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
-      <div class="sub">${n} of ${Math.min(sortS.size, sortS.history.length + left)} this round · ${left} left to sort</div></div>
+      <div class="sub">${n} of ${Math.min(sortS.size, sortS.history.length + left)} this round · ${left} left to ${li ? 'review' : 'sort'}</div></div>
     <div class="card sort-card">
       <div class="profile">${avatar(c, true)}<div class="grow"><h2>${esc(c.name)}</h2>
-        <p class="sub">${esc(roleLine(c))}</p>${contact ? `<p class="sub">${contact}</p>` : ''}
-        ${c.birthday ? `<p class="sub">Birthday: ${esc(new Date(c.birthday + 'T00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))}</p>` : ''}</div></div>
+        ${c.linkedin && c.role === c.linkedin.position && c.company === c.linkedin.company ? '' : `<p class="sub">${esc(roleLine(c))}</p>`}${contact ? `<p class="sub">${contact}</p>` : ''}
+        ${c.birthday ? `<p class="sub">Birthday: ${esc(new Date(c.birthday + 'T00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))}</p>` : ''}
+        ${c.linkedin ? `<p class="sub">LinkedIn: ${liSummary(c)}</p><p class="sub">${liProfileLink(c)}</p>` : ''}</div></div>
       <h3 class="q">What kind of relationship is this?</h3>
       <div class="choices">${STAGES.map(([v, l, h], i) => `<button type="button" class="choice${d.stage === v ? ' on' : ''}" data-act="sort-stage" data-v="${v}" aria-pressed="${d.stage === v}"><b>${esc(l)}</b><small>${esc(h)}</small><kbd>${i + 1}</kbd></button>`).join('')}
         <button type="button" class="choice muted${d.stage === 'hide' ? ' on' : ''}" data-act="sort-stage" data-v="hide" aria-pressed="${d.stage === 'hide'}"><b>Don't keep track</b><small>Hide them from FRM</small><kbd>0</kbd></button></div>
+      ${c.linkedin ? `<label class="radio" style="margin-top:14px"><input type="checkbox" data-draft-check="remove" ${d.remove ? 'checked' : ''}> <span><b>Remove this connection on LinkedIn</b><br><span class="hint">Adds them to your removal checklist on the LinkedIn page.</span></span></label>` : ''}
       ${d.stage === 'hide' ? '' : `
-      <h3 class="q">How often do you want to catch up?</h3>
-      <div class="choices chips">${RHYTHMS.map(([v, l]) => `<button type="button" class="choice${rhythm === v ? ' on' : ''}" data-act="sort-rhythm" data-v="${v}" aria-pressed="${rhythm === v}">${esc(l)}</button>`).join('')}</div>
+      ${d.stage === 'connection' ? '' : `<h3 class="q">How often do you want to catch up?</h3>`}
+      <div class="choices chips"${d.stage === 'connection' ? ' hidden' : ''}>${RHYTHMS.map(([v, l]) => `<button type="button" class="choice${rhythm === v ? ' on' : ''}" data-act="sort-rhythm" data-v="${v}" aria-pressed="${rhythm === v}">${esc(l)}</button>`).join('')}</div>
       <label>Notes${c.about ? ' <span class="hint">(from your contacts)</span>' : ''}<textarea data-draft="about" rows="3" placeholder="Anything worth remembering about them…">${esc(d.about)}</textarea></label>
       <details class="more"><summary>More details (optional)</summary>
         <label>How you met<input data-draft="howMet" value="${esc(d.howMet)}" placeholder="e.g. college, work, Sarah's wedding"></label>
@@ -366,7 +415,7 @@ window.FRM_VIEWS.sort = function viewSort() {
         <button class="btn" data-act="sort-skip">Skip for now</button>
         <button class="btn primary" data-act="sort-save">Save &amp; next</button>
       </div>
-      <p class="sub keyhint">Keys: 1–5 pick a relationship, 0 hide, Enter save, S skip.</p>
+      <p class="sub keyhint">Keys: 1–${STAGES.length} pick a relationship, 0 hide, Enter save, S skip.</p>
     </div>
     <p style="text-align:center;margin-top:16px"><button class="btn ghost" data-act="sort-break">Take a break</button></p>`;
 };
@@ -375,10 +424,11 @@ function sortSave() {
   const c = currentSortContact(); if (!c) return;
   const d = sortS.draft;
   if (!d.stage) { toast('Pick what kind of relationship this is (or Skip).'); return; }
+  if (c.linkedin) { c.linkedin.reviewed = true; c.linkedin.remove = !!d.remove; }
   if (d.stage === 'hide') { c.archived = true; }
   else {
     Object.assign(c, {
-      archived: false, stage: d.stage, cadence: d.cadence === null ? STAGE_RHYTHM[d.stage] : d.cadence,
+      archived: false, stage: d.stage, cadence: d.stage === 'connection' ? 0 : d.cadence === null ? STAGE_RHYTHM[d.stage] : d.cadence,
       about: d.about.trim(), howMet: d.howMet.trim(), tags: splitList(d.tags), offers: splitList(d.offers), needs: splitList(d.needs),
     });
   }
@@ -406,8 +456,8 @@ function sortBack() {
 }
 function sortBreak() {
   sortS.started = false; sortS.history = []; sortS.sortedThisRound = 0; sortS.current = null; sortS.draft = null;
-  location.hash = '#/today';
-  toast('Progress saved. Pick up any time from Today.');
+  location.hash = sortS.mode === 'linkedin' ? '#/linkedin' : '#/today';
+  toast(sortS.mode === 'linkedin' ? 'Progress saved. Pick up any time from the LinkedIn page.' : 'Progress saved. Pick up any time from Today.');
 }
 
 document.addEventListener('click', e => {
@@ -424,9 +474,9 @@ document.addEventListener('click', e => {
     case 'sort-retry': sortS.skipped.clear(); sortS.current = null; render(); break;
     case 'sort-stage': {
       const dr = sortS.draft; if (!dr) break;
-      dr.stage = d.v; render(); break;
+      dr.stage = d.v; if (!dr.rhythmTouched) dr.cadence = null; render(); break;
     }
-    case 'sort-rhythm': if (sortS.draft) { sortS.draft.cadence = +d.v; render(); } break;
+    case 'sort-rhythm': if (sortS.draft) { sortS.draft.cadence = +d.v; sortS.draft.rhythmTouched = true; render(); } break;
     case 'sort-save': sortSave(); break;
     case 'sort-skip': sortSkip(); break;
     case 'sort-back': sortBack(); break;
@@ -442,12 +492,13 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'impfile' && t.files.length) readFiles([...t.files]);
   if (t.dataset && t.dataset.imp !== undefined) { imp.cands[+t.dataset.imp].sel = t.checked; updateImportCount(); }
+  if (t.dataset && t.dataset.draftCheck && sortS.draft) sortS.draft[t.dataset.draftCheck] = t.checked;
 });
 document.addEventListener('keydown', e => {
   if (!location.hash.startsWith('#/sort') || !sortS.started || !sortS.draft || document.querySelector('#modal[open]')) return;
   if (e.target.matches('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k >= '1' && k <= String(STAGES.length)) { sortS.draft.stage = STAGES[+k - 1][0]; render(); }
+  if (k >= '1' && k <= String(STAGES.length)) { sortS.draft.stage = STAGES[+k - 1][0]; if (!sortS.draft.rhythmTouched) sortS.draft.cadence = null; render(); }
   else if (k === '0') { sortS.draft.stage = 'hide'; render(); }
   else if (k === 'enter' && !e.target.closest('button')) { e.preventDefault(); sortSave(); }
   else if (k === 's') sortSkip();

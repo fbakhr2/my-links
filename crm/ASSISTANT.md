@@ -14,6 +14,10 @@ Each assistant gets its own key, created in **FRM → Data → AI assistant acce
    - With the Supabase CLI instead: `supabase functions deploy frm-agent --no-verify-jwt`.
 3. In FRM, go to **Data → AI assistant access → Check server**. It should say **Server ready**.
 
+## Updating the server
+
+When `supabase/functions/frm-agent/index.ts` changes, deploy it again the same way (paste the new code into the `frm-agent` function and click **Deploy**, or run the CLI command). Keys keep working.
+
 ## Connecting an assistant
 
 In FRM: **Data → Connect an assistant**, name it, choose what it may do, then copy what it shows you (only shown once).
@@ -56,6 +60,6 @@ curl -H "Authorization: Bearer $FRM_KEY" -H "Content-Type: application/json" \
 | `update_person` | yes | Add a dated note, set relationship or catch-up rhythm, add tags, fill in details, hide or show. |
 | `add_person` | yes | Add someone new. |
 
-People can be named by full name, a unique part of it, or `person_id`. Dates are `YYYY-MM-DD`; "today" uses the time zone of the device the key was created on. Relationship types: New friendship, New contact, Want to develop, Maintain, Let it slow down. Catch-up: Daily, Weekly, Every 2 weeks, Monthly, Every 2 months, Every 3 months, Every 6 months, Yearly, Big life moments only, No reminders.
+People can be named by full name, a unique part of it, or `person_id`. Dates are `YYYY-MM-DD`; "today" uses the time zone of the device the key was created on. Relationship types: New friendship, New contact, Want to develop, Maintain, Let it slow down, Just a connection (mostly LinkedIn; never gets reminders). `find_people` can include, exclude or only show connections, and list who's on the "remove on LinkedIn" checklist; `update_person` can add or take someone off that checklist. Catch-up: Daily, Weekly, Every 2 weeks, Monthly, Every 2 months, Every 3 months, Every 6 months, Yearly, Big life moments only, No reminders.
 
 Changes an assistant makes show up in the FRM app on its next sync (within a minute, or right away with **Sync now**).
