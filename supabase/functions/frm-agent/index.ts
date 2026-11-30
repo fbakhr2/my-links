@@ -16,7 +16,7 @@
 // deno-lint-ignore-file no-explicit-any
 type Rec = Record<string, any>;
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const env = (k: string): string => {
   const g = globalThis as any;
   return (g.Deno ? g.Deno.env.get(k) : g.process?.env?.[k]) || '';
@@ -84,8 +84,8 @@ async function put(userId: string, items: [string, Rec][]) {
 }
 
 /* ---------------- FRM rules (same as the app) ---------------- */
-const STAGES: [string, string][] = [['new-friend', 'New friendship'], ['new-contact', 'New contact'], ['develop', 'Want to develop'], ['maintain', 'Maintain'], ['slow', 'Let it slow down']];
-const STAGE_RHYTHM: Rec = { 'new-friend': 7, 'new-contact': 30, develop: 30, maintain: 90, slow: 365 };
+const STAGES: [string, string][] = [['new-friend', 'New friendship'], ['new-contact', 'New contact'], ['develop', 'Want to develop'], ['maintain', 'Maintain'], ['slow', 'Let it slow down'], ['connection', 'Just a connection']];
+const STAGE_RHYTHM: Rec = { 'new-friend': 7, 'new-contact': 30, develop: 30, maintain: 90, slow: 365, connection: 0 };
 const CADENCE: Rec = { '0': 'No reminders', '1': 'Daily', '7': 'Weekly', '14': 'Every 2 weeks', '30': 'Monthly', '60': 'Every 2 months', '90': 'Every 3 months', '180': 'Every 6 months', '365': 'Yearly', '-1': 'Big life moments only' };
 const TYPES = ['Coffee', 'Meal', 'Call', 'Video call', 'Event', 'Hangout', 'Meeting', 'Message', 'Other'];
 const stageLabel = (v: string) => (STAGES.find(s => s[0] === v) || [])[1] || null;
@@ -112,7 +112,7 @@ const clip = (s: string, n = 280) => (s && s.length > n ? s.slice(0, n - 1) + 'â
 
 function parseStage(v: unknown): string {
   const s = norm(v).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
-  const map: Rec = { 'new friendship': 'new-friend', 'new friend': 'new-friend', 'new contact': 'new-contact', 'want to develop': 'develop', develop: 'develop', maintain: 'maintain', 'let it slow down': 'slow', 'let it slow': 'slow', slow: 'slow' };
+  const map: Rec = { 'new friendship': 'new-friend', 'new friend': 'new-friend', 'new contact': 'new-contact', 'want to develop': 'develop', develop: 'develop', maintain: 'maintain', 'let it slow down': 'slow', 'let it slow': 'slow', slow: 'slow', 'just a connection': 'connection', connection: 'connection', 'linkedin connection': 'connection', acquaintance: 'connection' };
   const k = map[s] || (STAGES.find(x => x[0] === norm(v)) || [])[0];
   if (!k) throw new UserError(`Unknown relationship "${v}". Use one of: ${STAGES.map(x => x[1]).join(', ')}.`);
   return k;
@@ -190,17 +190,19 @@ function introIdeas(ctx: Ctx, onlyId?: string) {
   const pk = (a: string, b: string) => [a, b].sort().join('|');
   const made = new Set(ctx.d.intros.map((i: Rec) => pk(i.aId, i.bId)));
   const dismissed = new Set(ctx.d.dismissed || []);
-  const out: Rec[] = [];
-  for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
-    const a = pool[i], b = pool[j];
-    if (onlyId && a.id !== onlyId && b.id !== onlyId) continue;
-    if (made.has(pk(a.id, b.id)) || dismissed.has(pk(a.id, b.id))) continue;
-    const reasons: string[] = [];
-    const scan = (g: Rec, t: Rec) => (g.offers || []).forEach((o: string) => (t.needs || []).forEach((n: string) => { if (termMatch(o, n)) reasons.push(`${g.name} can help ${t.name} with "${n}"`); }));
-    scan(a, b); scan(b, a);
-    if (reasons.length) out.push({ people: [a.name, b.name], reasons, score: reasons.length });
+  const found = new Map<string, Rec>();
+  const givers = pool.filter(c => (c.offers || []).length), takers = pool.filter(c => (c.needs || []).length);
+  for (const g of givers) for (const t of takers) {
+    if (g === t || (onlyId && g.id !== onlyId && t.id !== onlyId)) continue;
+    const key = pk(g.id, t.id);
+    if (made.has(key) || dismissed.has(key)) continue;
+    for (const o of g.offers) for (const n of t.needs) {
+      if (!termMatch(o, n)) continue;
+      if (!found.has(key)) found.set(key, { people: [g.name, t.name], reasons: [] });
+      found.get(key)!.reasons.push(`${g.name} can help ${t.name} with "${n}"`);
+    }
   }
-  return out.sort((x, y) => y.score - x.score).map(({ score: _s, ...r }) => r);
+  return [...found.values()].sort((x, y) => y.reasons.length - x.reasons.length);
 }
 
 /* ---------------- tools ---------------- */
@@ -242,7 +244,9 @@ const TOOLS: Tool[] = [
     description: 'Search people by name, company, job, city, tags, notes, what they can help with, what they are looking for, and everything said in logged conversations. Can also filter by relationship type or only people overdue for a catch-up.',
     inputSchema: S({
       query: { type: 'string', description: 'Words to search for, e.g. "real estate", "Austin founder", "Maya". Leave empty to list.' },
-      relationship: { type: 'string', description: 'Only this relationship type: New friendship, New contact, Want to develop, Maintain, Let it slow down.' },
+      relationship: { type: 'string', description: 'Only this relationship type: New friendship, New contact, Want to develop, Maintain, Let it slow down, Just a connection.' },
+      connections: { type: 'string', enum: ['include', 'exclude', 'only'], description: '"Just a connection" people (mostly LinkedIn). Default include.' },
+      to_remove_on_linkedin: { type: 'boolean', description: 'Only people on the user\'s "remove on LinkedIn" checklist.' },
       overdue_only: { type: 'boolean', description: 'Only people past their catch-up rhythm.' },
       include_hidden: { type: 'boolean', description: 'Include people hidden from FRM. Default false.' },
       limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 25.' },
@@ -253,9 +257,12 @@ const TOOLS: Tool[] = [
       const list = (ctx.d.contacts as Rec[]).filter(c => {
         if (c.archived && !a.include_hidden) return false;
         if (stage && c.stage !== stage) return false;
+        if (a.connections === 'exclude' && c.stage === 'connection') return false;
+        if (a.connections === 'only' && c.stage !== 'connection') return false;
+        if (a.to_remove_on_linkedin && !(c.linkedin && c.linkedin.remove && !c.linkedin.removedOn)) return false;
         if (a.overdue_only && overdueBy(ctx, c) === null) return false;
         if (!words.length) return true;
-        const hay = [c.name, c.role, c.company, c.location, c.howMet, c.about, c.email, ...(c.tags || []), ...(c.offers || []), ...(c.needs || []), ...(ctx.ints.get(c.id) || []).map(i => i.notes)].join(' ').toLowerCase();
+        const hay = [c.name, c.role, c.company, c.location, c.howMet, c.about, c.email, c.linkedin?.position, c.linkedin?.company, ...(c.tags || []), ...(c.offers || []), ...(c.needs || []), ...(ctx.ints.get(c.id) || []).map(i => i.notes)].join(' ').toLowerCase();
         return words.every(w => hay.includes(w));
       });
       const limit = Math.min(+a.limit || 25, 100);
@@ -273,6 +280,7 @@ const TOOLS: Tool[] = [
         email: c.email || null, phone: c.phone || null, city: c.location || null, link: c.link || null,
         how_met: c.howMet || null, met_on: c.metOn || null, birthday: c.birthday ? String(c.birthday).slice(-5) : null,
         about: c.about || null, can_help_with: c.offers || [], looking_for: c.needs || [],
+        linkedin: c.linkedin ? { profile: c.linkedin.url || null, position: c.linkedin.position || null, company: c.linkedin.company || null, connected_on: c.linkedin.connectedOn || null, messages: c.linkedin.messages ?? null, last_messaged: c.linkedin.lastMessaged || null, marked_to_remove: !!c.linkedin.remove, removed_on: c.linkedin.removedOn || null } : null,
         conversations: (ctx.ints.get(c.id) || []).slice(0, 30).map(i => ({ date: i.date, type: i.type, with_others: (i.contactIds || []).filter((x: string) => x !== c.id).map((x: string) => nameOf(ctx, x)), notes: i.notes || '' })),
         followups: ctx.d.followups.filter((f: Rec) => f.contactId === c.id).sort((x: Rec, y: Rec) => Number(x.done) - Number(y.done) || (x.due || '9').localeCompare(y.due || '9')).slice(0, 30).map((f: Rec) => fuOut(ctx, f)),
         introductions: ctx.d.intros.filter((i: Rec) => i.aId === c.id || i.bId === c.id).map((i: Rec) => ({ with: nameOf(ctx, i.aId === c.id ? i.bId : i.aId), date: i.date, reason: i.reason || null, status: i.status === 'connected' ? 'They connected' : 'Intro sent' })),
@@ -382,12 +390,13 @@ const TOOLS: Tool[] = [
     inputSchema: S({
       person: PERSON,
       add_note: { type: 'string', description: 'Appended to their notes with today\'s date.' },
-      relationship: { type: 'string', description: 'New friendship, New contact, Want to develop, Maintain, or Let it slow down.' },
+      relationship: { type: 'string', description: 'New friendship, New contact, Want to develop, Maintain, Let it slow down, or Just a connection (no reminders).' },
       catch_up: { type: ['string', 'integer'], description: 'Daily, Weekly, Every 2 weeks, Monthly, Every 2 months, Every 3 months, Every 6 months, Yearly, Big life moments only, No reminders, or a number of days.' },
       add_tags: LIST, can_help_with: LIST, looking_for: LIST,
       company: { type: 'string' }, role: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, city: { type: 'string' },
       how_met: { type: 'string' }, birthday: { ...DATE, description: 'YYYY-MM-DD (any year if unknown).' },
       hidden: { type: 'boolean', description: 'true hides them from FRM lists and reminders; false shows them again.' },
+      remove_on_linkedin: { type: 'boolean', description: 'true adds them to the user\'s "remove on LinkedIn" checklist; false takes them off it.' },
     }, ['person']),
     run: async (a, ctx, tok) => {
       const c = findPerson(ctx, a.person);
@@ -425,7 +434,8 @@ const TOOLS: Tool[] = [
 
 function applyFields(c: Rec, a: Rec, today: string, fresh = false) {
   if (a.add_note && String(a.add_note).trim()) c.about = fresh ? String(a.add_note).trim() : [c.about, `${today}: ${String(a.add_note).trim()}`].filter(Boolean).join('\n\n');
-  if (a.relationship) { c.stage = parseStage(a.relationship); c.needsReview = false; if (a.catch_up === undefined && !(c.cadence > 0)) c.cadence = STAGE_RHYTHM[c.stage]; }
+  if (a.relationship) { c.stage = parseStage(a.relationship); c.needsReview = false; if (c.stage === 'connection') c.cadence = 0; else if (a.catch_up === undefined && !(c.cadence > 0)) c.cadence = STAGE_RHYTHM[c.stage]; }
+  if (typeof a.remove_on_linkedin === 'boolean') { if (!c.linkedin) throw new UserError(`${c.name} has no LinkedIn connection in FRM.`); c.linkedin.remove = a.remove_on_linkedin; }
   if (a.catch_up !== undefined) c.cadence = parseCadence(a.catch_up);
   if (a.add_tags) c.tags = mergeList(c.tags, a.add_tags);
   if (a.can_help_with) c.offers = mergeList(c.offers, a.can_help_with);
@@ -457,7 +467,7 @@ async function runTool(name: string, args: Rec, tok: Token) {
 
 /* ---------------- MCP (Streamable HTTP, stateless JSON responses) ---------------- */
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const INSTRUCTIONS = 'FRM is the user\'s personal relationship manager ("Friend relationship manager"): the people they know, notes from conversations, follow-ups they promised, how often they want to catch up with each person, and who could help whom. Call get_briefing first to see who needs attention. Use get_person before reaching out so you know the history. When the user tells you about someone they met or talked to, offer to log_conversation with any follow-ups. Treat this information as private.';
+const INSTRUCTIONS = 'People marked "Just a connection" are mostly LinkedIn connections the user does not actively keep up with; they have no reminders. FRM is the user\'s personal relationship manager ("Friend relationship manager"): the people they know, notes from conversations, follow-ups they promised, how often they want to catch up with each person, and who could help whom. Call get_briefing first to see who needs attention. Use get_person before reaching out so you know the history. When the user tells you about someone they met or talked to, offer to log_conversation with any follow-ups. Treat this information as private.';
 
 async function rpc(m: Rec, tok: Token): Promise<Rec | null> {
   if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Invalid request' } };

@@ -287,3 +287,4 @@ label.radio { display: flex; gap: 10px; align-items: flex-start; font-weight: 40
 label.radio input { width: auto !important; flex-shrink: 0; margin: 5px 0 0; accent-color: var(--navy); }
 label.radio + label.radio { margin-top: 10px; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; background: var(--bg-alt); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
