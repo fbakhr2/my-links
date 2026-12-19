@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Year in motion</title>
+<meta name="claude:search" content="A year-end fitness review built from a Garmin Connect export. Drop in an Activities CSV, a summarizedActivities JSON file or the full export zip, and swipe through bold poster-style cards with yearly totals, sports breakdown, monthly volume, a training calendar heatmap, streaks, time of day habits and personal highlights. Similar to a year in sport recap or wrapped-style story.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top band">
+  <div class="wrap">
+    <h1>Year in motion</h1>
+    <p class="lede">Your Garmin year, wrapped into cards. Files are read in this browser and never uploaded.</p>
+    <div class="ctl">
+      <label class="btn primary" for="file">Load Garmin export
+        <input id="file" type="file" multiple accept=".csv,.json,.zip,text/csv,application/json,application/zip">
+      </label>
+      <label class="sel">Year <select id="year"></select></label>
+      <label class="sel">Units <select id="unit"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label>
+      <label class="sel" id="csvwrap" hidden>CSV recorded in <select id="csvunits"><option value="metric">Metric</option><option value="imperial">Imperial</option></select></label>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite">Showing sample data. Load your own export to see your year.</p>
+  </div>
+</header>
+
+<main>
+  <section class="deckband" aria-label="Your year review">
+    <div id="deck" class="deck" tabindex="0" aria-roledescription="carousel"></div>
+    <div class="nav wrap">
+      <button class="btn round" id="prev" aria-label="Previous card">←</button>
+      <span id="pos" class="pos">1 / 1</span>
+      <button class="btn round" id="next" aria-label="Next card">→</button>
+      <button class="btn ghost" id="copy">Copy summary</button>
+    </div>
+  </section>
+
+  <section class="help band">
+    <div class="wrap cols">
+      <div>
+        <h2>Get your data out of Garmin</h2>
+        <p>Either file works. The CSV is quick; the full export has every activity you have ever recorded.</p>
+      </div>
+      <ol class="steps">
+        <li><b>Quick: Activities CSV.</b> On connect.garmin.com open Activities, then All activities. Scroll to the bottom until the whole year has loaded, then choose Export CSV. Drop <code>Activities.csv</code> here.</li>
+        <li><b>Complete: account export.</b> At garmin.com sign in, open Account, then Data management, then Export your data. Garmin emails a link to a zip. Drop the zip here, or unzip it and drop <code>DI_CONNECT/DI-Connect-Fitness/…summarizedActivities.json</code>, which is much faster for large exports.</li>
+        <li><b>Check units.</b> If you loaded a CSV and your Garmin account uses miles and feet, set "CSV recorded in" to Imperial.</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<div id="drop" class="drop" hidden><p>Drop your Garmin files</p></div>
+
+<script src="app.js"></script>
+</body>
+</html>
