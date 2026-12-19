@@ -319,8 +319,8 @@ function cards(S) {
 
   // 10 outro
   card('coral', `<p class="kick">That's a wrap</p>
-    <p class="huge">${year + 1}</p>
-    <h2>${fmt(T.sec / 3600)} hours, ${fDist(T.km, 0)} ${dU()}, ${fmt(S.days.size)} days. See you out there.</h2>
+    <p class="huge">${year}</p>
+    <h2>${fmt(T.sec / 3600)} hours, ${fDist(T.km, 0)} ${dU()}, ${fmt(S.days.size)} active days. See you out there in ${year + 1}.</h2>
     <p class="foot push ui">Save any card as an image, or use Copy summary below.</p>`);
   return out;
 }
