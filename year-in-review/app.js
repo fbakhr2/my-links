@@ -204,10 +204,12 @@ function compute(year) {
 }
 
 /* ---------- cards ---------- */
+const SAVE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>';
+const SAVE_BTN = `<button class="csave ui" type="button" aria-label="Save this card as an image">${SAVE_ICON}<span>Save</span></button>`;
 function cards(S) {
   const { T, year } = S, out = [];
   const lead = S.groups[0];
-  const card = (cls, html) => out.push(`<article class="card ${cls}" aria-roledescription="slide">${html}</article>`);
+  const card = (cls, html) => out.push(`<article class="card ${cls}" aria-roledescription="slide">${html}${SAVE_BTN}</article>`);
   if (!T.n) {
     card('coral', `<p class="kick">Year in motion</p><p class="huge">${year}</p><h2>No activities recorded in ${year}.</h2><p class="foot">Pick another year above.</p>`);
     return out;
@@ -217,7 +219,7 @@ function cards(S) {
   card('coral', `<p class="kick">Year in motion</p><p class="huge">${year}</p>
     <h2>${fmt(T.n)} activities across ${fmt(S.days.size)} active days.</h2>
     <div class="push">${S.groups.slice(0, 4).map(g => `<span class="chip">${esc(NOUN[g.name])} · ${fmt(g.n)}</span>`).join('')}</div>
-    <p class="foot">Swipe or use the arrows to see the rest.</p>`);
+    <p class="foot ui">Swipe or use the arrows to see the rest.</p>`);
 
   // 2 totals
   const yoy = S.prev ? Math.round((T.sec / S.prev.sec - 1) * 100) : null;
@@ -319,7 +321,7 @@ function cards(S) {
   card('coral', `<p class="kick">That's a wrap</p>
     <p class="huge">${year + 1}</p>
     <h2>${fmt(T.sec / 3600)} hours, ${fDist(T.km, 0)} ${dU()}, ${fmt(S.days.size)} days. See you out there.</h2>
-    <p class="foot push">Use Copy summary below to share it.</p>`);
+    <p class="foot push ui">Save any card as an image, or use Copy summary below.</p>`);
   return out;
 }
 
@@ -370,6 +372,70 @@ $('#copy').addEventListener('click', async e => {
   catch { b.textContent = 'Copy blocked'; }
   setTimeout(() => { b.textContent = 'Copy summary'; }, 1800);
 });
+
+/* ---------- save card as image ---------- */
+const loadScript = src => new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok;
+  s.onerror = () => no(new Error('Could not load the image renderer. Check your connection and try again.'));
+  document.head.appendChild(s);
+});
+let imgLib = null, fontCSS = null, warmed = false, dl;
+const loadImgLib = () => imgLib ||= loadScript('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js').then(() => window.htmlToImage, e => { imgLib = null; throw e; });
+// The image is drawn from an SVG snapshot, which only sees fonts handed to it as data URIs.
+async function fontEmbed() {
+  if (fontCSS) return fontCSS;
+  const blob = await (await fetch('fonts/archivo-latin.woff2')).blob();
+  const uri = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+  return fontCSS = `@font-face{font-family:"Archivo";font-style:normal;font-weight:400 900;font-stretch:62% 125%;src:url(${uri}) format("woff2")}`;
+}
+// Inside Claude, files are saved through the platform; elsewhere through the browser.
+window.claude?.use?.('downloads').then(n => { dl = n; }, () => { dl = null; });
+function preview(blob) {
+  const img = $('#shot-img');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob);
+  $('#shot').showModal();
+}
+async function deliver(blob, name) {
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); return 'Saved'; }
+    catch (e) { if (e?.code === 'declined') return 'Cancelled'; preview(blob); return 'Ready'; }
+  }
+  if (window.claude) { preview(blob); return 'Ready'; }
+  const file = new File([blob], name, { type: 'image/png' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return 'Shared'; }
+    catch (e) { if (e.name === 'AbortError') return 'Cancelled'; preview(blob); return 'Ready'; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return 'Saved';
+}
+async function saveCard(el, b) {
+  const label = b.querySelector('span'), i = cardEls().indexOf(el);
+  if (b.disabled) return;
+  b.disabled = true; label.textContent = 'Rendering…';
+  try {
+    const [lib, css] = await Promise.all([loadImgLib(), fontEmbed()]);
+    const opts = { pixelRatio: 3, fontEmbedCSS: css, cacheBust: false, filter: n => !n.classList?.contains('ui') };
+    if (!warmed) { await lib.toCanvas(el, opts); warmed = true; } // first pass lets Safari finish decoding the font
+    const src = await lib.toCanvas(el, opts);
+    // Fill the rounded corners with the deck colour so they don't come out transparent.
+    const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#0b2a2f'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(src, 0, 0);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('Could not make the image.');
+    label.textContent = await deliver(blob, `year-in-motion-${state.year}-${String(i + 1).padStart(2, '0')}.png`);
+  } catch (err) {
+    status(err?.message || 'Could not make the image.', true);
+    label.textContent = 'Failed';
+  }
+  setTimeout(() => { b.disabled = false; label.textContent = 'Save'; }, 1600);
+}
+deck.addEventListener('click', e => { const b = e.target.closest('.csave'); if (b) saveCard(b.closest('.card'), b); });
+$('#shot-close').addEventListener('click', () => $('#shot').close());
 
 /* ---------- loading files ---------- */
 const status = (msg, err) => { const s = $('#status'); s.textContent = msg; s.classList.toggle('err', !!err); };

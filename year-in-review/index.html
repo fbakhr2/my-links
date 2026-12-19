@@ -4,11 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Year in motion</title>
-<meta name="claude:search" content="A year-end fitness review built from a Garmin Connect export. Drop in an Activities CSV, a summarizedActivities JSON file or the full export zip, and swipe through bold poster-style cards with yearly totals, sports breakdown, monthly volume, a training calendar heatmap, streaks, time of day habits and personal highlights. Similar to a year in sport recap or wrapped-style story.">
+<meta name="claude:search" content="A year-end fitness review built from a Garmin Connect export. Drop in an Activities CSV, a summarizedActivities JSON file or the full export zip, and swipe through bold poster-style cards with yearly totals, sports breakdown, monthly volume, a training calendar heatmap, streaks, time of day habits and personal highlights, and save any card as an image to share. Similar to a year in sport recap or wrapped-style story.">
 <meta name="robots" content="noindex">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -38,6 +36,12 @@
       <button class="btn ghost" id="copy">Copy summary</button>
     </div>
   </section>
+
+  <dialog id="shot" aria-labelledby="shot-t">
+    <p id="shot-t">Press and hold, or right-click, the image to save it.</p>
+    <img id="shot-img" alt="Your card as an image">
+    <button class="btn primary" id="shot-close">Done</button>
+  </dialog>
 
   <section class="help band">
     <div class="wrap cols">
