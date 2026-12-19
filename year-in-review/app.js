@@ -193,6 +193,7 @@ function compute(year) {
   return {
     year, acts, T, days, streak: best, weeks, hours, dows, months,
     groups: Object.values(groups).sort((a, b) => b.sec - a.sec),
+    types: Object.values(acts.reduce((m, a) => { const t = m[a.type] ||= { name: a.type, n: 0, sec: 0, km: 0 }; t.n++; t.sec += a.sec; t.km += a.km; return m; }, {})).sort((a, b) => b.n - a.n || b.sec - a.sec),
     longest: top(acts.filter(a => a.km > 0), a => a.km),
     lengthiest: top(acts, a => a.sec),
     climb: top(acts.filter(a => a.elev > 0), a => a.elev),
@@ -233,13 +234,35 @@ function cards(S) {
     </div>
     <p class="foot">${yoy == null ? `About ${fmt(T.sec / 60 / T.n)} minutes per session on average.` : `${yoy >= 0 ? '+' : ''}${yoy}% time compared with ${year - 1}, over ${fmt(T.n - S.prev.n >= 0 ? T.n - S.prev.n : S.prev.n - T.n)} ${T.n >= S.prev.n ? 'more' : 'fewer'} sessions.`}</p>`);
 
-  // 3 sports
-  const maxG = lead.sec || 1;
+  // 3 biggest sport
+  const leadActs = S.acts.filter(a => a.group === lead.name);
+  const isDist = DISTANCE_SPORTS.has(lead.name) && lead.km > 0;
+  const leadBest = isDist ? leadActs.reduce((b, a) => a.km > b.km ? a : b) : leadActs.reduce((b, a) => a.sec > b.sec ? a : b);
   const verb = VERB[lead.name];
-  card('sky', `<p class="kick">Your sports</p>
-    <h2>${verb ? `You ${verb} <em>${fDist(lead.km, 0)} ${dU()}</em>.` : `${esc(NOUN[lead.name])} led the way.`}</h2>
+  card('sky', `<p class="kick">Biggest sport</p>
+    <h2><em>${esc(NOUN[lead.name])}</em> was your biggest sport.</h2>
+    <p class="huge push">${Math.round(lead.sec / T.sec * 100)}<span class="unit">%</span></p>
+    <p class="lbl">of your training time${verb && isDist ? `. You ${verb} ${fDist(lead.km, 0)} ${dU()}` : ''}.</p>
+    <div class="stats push">
+      <div><span class="big">${fmt(lead.n)}</span><br><span class="lbl">Sessions</span></div>
+      <div><span class="big">${fmt(lead.sec / 3600)}${unit('h')}</span><br><span class="lbl">Time</span></div>
+      <div><span class="big">${isDist ? fDist(lead.km / lead.n, 1) + unit(dU()) : fmt(lead.sec / 60 / lead.n) + unit('min')}</span><br><span class="lbl">Average session</span></div>
+      <div><span class="big">${isDist ? fDist(leadBest.km, 1) + unit(dU()) : fDur(leadBest.sec)}</span><br><span class="lbl">Longest, ${fDate(leadBest)}</span></div>
+    </div>`);
+
+  // 4 sports ranked
+  const maxG = lead.sec || 1;
+  card('white', `<p class="kick">Your sports</p>
+    <h2>${S.groups.length > 1 ? `<em>${S.groups.length} sports</em>, ranked by time.` : `All in on <em>${esc(NOUN[lead.name].toLowerCase())}</em>.`}</h2>
     <div class="rows push">${S.groups.slice(0, 6).map(g => `<div class="row"><div class="t"><span>${esc(NOUN[g.name])}</span><span>${fmt(g.sec / 3600)} h${DISTANCE_SPORTS.has(g.name) && g.km ? ` · ${fDist(g.km, 0)} ${dU()}` : ` · ${fmt(g.n)}×`}</span></div><div class="track"><div class="fill" style="width:${(g.sec / maxG * 100).toFixed(1)}%"></div></div></div>`).join('')}</div>
-    <p class="foot">${S.groups.length} sport${S.groups.length > 1 ? 's' : ''}, ranked by time spent.</p>`);
+    <p class="foot">${S.groups.length > 6 ? `Plus ${S.groups.length - 6} more. ` : ''}Each bar is hours spent.</p>`);
+
+  // 5 activity types
+  const topT = S.types[0], maxT = topT.n;
+  card('teal', `<p class="kick">Top activity types</p>
+    <h2><em>${esc(topT.name)}</em> was your go-to, ${topT.n === 1 ? 'once' : topT.n === 2 ? 'twice' : fmt(topT.n) + ' times'}.</h2>
+    <div class="rows push">${S.types.slice(0, 6).map(t => `<div class="row"><div class="t"><span>${esc(t.name)}</span><span>${fmt(t.n)}× · ${fmt(t.sec / 3600)} h</span></div><div class="track"><div class="fill" style="width:${(t.n / maxT * 100).toFixed(1)}%"></div></div></div>`).join('')}</div>
+    <p class="foot">${S.types.length} activity type${S.types.length > 1 ? 's' : ''} as Garmin labels them, ranked by count.</p>`);
 
   // 4 months
   const maxM = Math.max(...S.months.map(m => m.sec)) || 1;
@@ -331,6 +354,8 @@ function summary(S) {
   return [`My ${S.year} in motion`,
     `${fmt(T.n)} activities on ${fmt(S.days.size)} days, ${fmt(T.sec / 3600)} hours`,
     `${fDist(T.km, 0)} ${dU()} and ${fElev(T.elev)} ${eU()} of climbing`,
+    `Biggest sport: ${NOUN[S.groups[0].name]} (${Math.round(S.groups[0].sec / T.sec * 100)}% of time)`,
+    `Top activity type: ${S.types[0].name}, ${S.types[0].n}×`,
     `Top sports: ${S.groups.slice(0, 3).map(g => `${NOUN[g.name]} ${fmt(g.sec / 3600)} h`).join(', ')}`,
     `Longest streak: ${S.streak.len} days`,
     S.longest ? `Longest: ${fDist(S.longest.km)} ${dU()} ${S.longest.type.toLowerCase()} on ${fDate(S.longest)}` : ''
